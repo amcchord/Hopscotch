@@ -32,7 +32,7 @@ CLI exercised against the emulator; `hop build` packaging verified.
 Local clean-room CI (`scripts/ci_local.sh`: fresh clone, CI-owned envs,
 example header) then found a timing-dependent failure: `RobotLink.ota()` sent
 a Hello mid-session, which revokes agent control and disarms. Fixed in
-`942cb53`; ci_local passed twice on that commit (≈80 s). It also showed that
+`942cb53`; ci_local passed on it and again on the following journal commit (≈80 s each). It also showed that
 PlatformIO in the shared `~/.platformio` rejects Python 3.14, so PlatformIO
 environments use 3.13. GitHub Actions passed on `8cecb5e`.
 Not verified: anything on hardware (BLE throughput, coexistence, heap,
