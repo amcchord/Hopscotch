@@ -393,9 +393,9 @@ class DatasetTests(unittest.TestCase):
 @unittest.skipUnless(shutil.which("clang++"), "clang++ not available")
 class CppLayoutTests(unittest.TestCase):
     def test_offsets_match_compiler(self):
-        source = (ROOT / "src" / "balance_controller.cpp").read_text()
-        header = re.search(r"struct BalanceLogFileHeader \{.*?\};", source, re.S).group(0)
-        lines = ['#include "balance_telemetry.h"', "#include <cstdio>", header, "int main() {",
+        # The saved-run header, sample and config structs all live in the
+        # firmware's shared telemetry header; compile against it directly.
+        lines = ['#include "balance_telemetry.h"', "#include <cstddef>", "#include <cstdio>", "int main() {",
                  'printf("sizeof BalanceSample %zu\\n", sizeof(BalanceSample));',
                  'printf("sizeof BalanceLogFileHeader %zu\\n", sizeof(BalanceLogFileHeader));',
                  'printf("sizeof BalanceLogConfigSnapshot %zu\\n", sizeof(BalanceLogConfigSnapshot));']
