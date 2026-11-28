@@ -7,7 +7,10 @@ Read [WORKBOOK](../WORKBOOK.md) and [CURRENT](progress/CURRENT.md) first.
 | Build and checks | [DEVELOPMENT](DEVELOPMENT.md) |
 | Hardware, architecture, module map | [FIRMWARE](FIRMWARE.md) |
 | Protocol and detailed design reference | [PROJECT](PROJECT.md) |
-| Wi-Fi, log download, OTA, recovery | [WIFI_OTA](WIFI_OTA.md) |
+| Wi-Fi, log download, OTA, boot rollback, recovery | [WIFI_OTA](WIFI_OTA.md) |
+| Bluetooth link (robot ↔ Core2 bridge ↔ host) | [LINK_PROTOCOL](LINK_PROTOCOL.md), [Core2 bridge](../controller/README.md) |
+| Agent closed-loop testing over the link | [AGENT_TESTING](AGENT_TESTING.md) |
+| Telemetry format, decoder and standardized history | [TELEMETRY_FORMAT](TELEMETRY_FORMAT.md), [dataset](../telemetry/README.md) |
 | Physical trial workflow | [BALANCE_TESTING](BALANCE_TESTING.md) |
 | Current lowering policy | [V13](BALANCE_LOWER_V13_2026-09.md) |
 | GX12 display and protocol | [RADIO_TELEMETRY](RADIO_TELEMETRY.md), [radio README](../radio/README.md) |
