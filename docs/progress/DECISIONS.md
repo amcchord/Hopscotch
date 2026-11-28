@@ -22,3 +22,28 @@
 - **Private recovery remains local.** Configured binaries contain credentials;
   never publish them. Preserve frozen packages and full-flash/radio backups
   before retiring checkouts. Use the local artifact index for relocated paths.
+- **Bluetooth is the agent link; the Core2 stays a dumb bridge.** Wi-Fi proved
+  too unreliable for closed-loop work. An M5Stack Core2 on USB is a BLE central
+  that forwards link frames verbatim; protocol logic lives on the robot
+  (`src/link_session.*`, portable and natively tested) and in `hoptools`, so
+  the bridge rarely needs reflashing. Reconsider if a direct host BLE stack
+  becomes reliable enough to remove the extra hop. [Protocol](../LINK_PROTOCOL.md).
+- **Agent control is a virtual transmitter, not a new command path.** The link
+  carries the same 16 CRSF channels as the GX12 into the unchanged arming,
+  rearm, trigger and failsafe code. New maneuvers (arms while balancing,
+  jumping) should first be expressed as channels/flags both sources can drive.
+  Takeover requires disarmed + authenticated + switches low; any radio arm
+  switch change, 1 s staleness, disconnect, release or disarm revokes and
+  disarms. `Disarm` is accepted without authentication; the Core2 STOP latches
+  until a person clears it. Revisit before unsupervised testing.
+- **One telemetry record, one decoder.** The 240-byte `BalanceSample` is the
+  live stream record and the saved-run record; the raw `BAL2` file is the
+  canonical download over both Wi-Fi (`/api/log.bin`) and Bluetooth.
+  `hoptools.telemetry` decodes everything (including historical CSV layouts)
+  into HTF v1 bundles. Raw captures stay byte-exact; `telemetry/` is derived and
+  regenerable. Change the record only with a schema bump and decoder update.
+- **New OTA images must prove health.** Images stay pending-verify until 15 s of
+  healthy control ticks plus Bluetooth or Wi-Fi; otherwise the bootloader or
+  firmware returns to the previous slot. Marking writes flash, so it happens only
+  under the disarmed maintenance interlock. This is a boot safety net, not a
+  substitute for supervised physical trials.

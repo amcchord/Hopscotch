@@ -8,7 +8,11 @@ of what is installed.
 
 ## Keep context small
 
-- Start searches in `src/`, `scripts/`, `tests/`, `data/`, or `radio/`.
+- Start searches in `src/`, `lib/`, `controller/`, `hoptools/`, `scripts/`,
+  `tests/`, `data/`, or `radio/`. `./hop --help` is the command front door.
+- For telemetry, read `telemetry/CATALOG.md` and a run's `run.json` /
+  `digest.csv` before touching raw captures; `python -m hoptools.telemetry
+  summarize <file>` summarizes any new download.
 - `.ignore` excludes retained experiments, raw telemetry, reference projects,
   and historical reports from default ripgrep searches. They are still tracked.
   Use `rg --no-ignore <pattern> evidence/<specific-case>` when evidence is needed.
@@ -37,9 +41,11 @@ of what is installed.
 
 Read `docs/WIFI_OTA.md` before device operations and `docs/BALANCE_TESTING.md`
 before physical trials. Device writes, firmware uploads, resets, calibration,
-trim changes and motion require authorization for that task. Never run `uploadfs`:
-LittleFS holds settings, calibration and the last run. Save that run before it
-is replaced. There is no automatic boot rollback.
+trim changes and motion require authorization for that task, including motion
+commanded over the Bluetooth link. Never run `uploadfs`: LittleFS holds
+settings, calibration and the last run. Save that run before it is replaced.
+OTA images roll back automatically only if they crash or stay unhealthy during
+the first boot check (`boot_health`); later failures still need USB recovery.
 
 `src/network_secrets.h`, configured firmware/ELF files, flash backups and handset
 backups stay local and ignored. Do not print credentials or publish binaries.
