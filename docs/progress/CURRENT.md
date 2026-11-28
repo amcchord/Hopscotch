@@ -1,41 +1,48 @@
-# Current state — September 21, 2026
+# Current state — November 28, 2026
 
-**Development baseline:** the root checkout / GitHub `main` consolidates all ten
-former development branches. ESP32 source, dashboard and build configuration
-match the latest `codex/balance-lower` checkpoint; the GX12 Lua v3.1 fixes are
-also integrated. The [journal](JOURNAL.md) records consolidation and validation.
+**Development baseline:** `main` adds the Bluetooth link stack on top of the
+September consolidation: robot NimBLE peripheral with agent "virtual
+transmitter" control, M5Stack Core2 USB bridge (`controller/`), host library and
+`./hop` CLI, raw `BAL2` log download over Wi-Fi and Bluetooth, boot-health OTA
+rollback, firmware git identity, and the standardized telemetry dataset
+(`telemetry/`, 144 runs). [Journal](JOURNAL.md) has the validation record.
+Balance, lowering and motor-control algorithms are unchanged.
 
-**Last verified robot:** lowering v13 / fast stand-up v2, source
+**Last verified robot:** still lowering v13 / fast stand-up v2, source
 `7c32bd7a6e48e641345a7fbc067a11d46a0643bf`, app0, telemetry schema 13.
 [Release identity and checks](../../evidence/lowering-v13-integration/README.md).
-This is archived installation evidence, not a live status check. Consolidation
-did not contact, flash, reset or move the robot.
+The Bluetooth firmware has been built and tested offline only (native tests,
+emulator, both PlatformIO builds); **nothing has been flashed**. No robot,
+Core2, handset, settings or motion operations occurred.
 
-**Latest trials:** fast stand-up failed twice (`bailout_angle_error`). The later
-slow comparison settled upright but subsequently failed lowering
-(`lower_wrong_direction`). [Latest captures and unfinished analysis](../../evidence/balance-recovery/repeat-20260921/README.md)
-are now committed. Earlier successes do not establish reliability. V13 fast
-lowering completion remains unverified.
+**Next action — hardware bring-up (needs task authorization):**
+1. Attach the Core2 by USB; flash it (`pio run -d controller -e core2 -t upload`).
+2. Save the robot's current run, then install the new robot firmware: USB, or
+   Wi-Fi OTA of `./hop build` output (`./hop ota --via wifi`). Support and
+   disarm the robot first.
+3. Confirm `/api/info` `git_sha` and `boot_health` → `marked_valid`;
+   `./hop link status`; Core2 STOP; GX12 arm-switch override; heartbeat loss;
+   `./hop link log` vs `./hop wifi log` byte-identical; Bluetooth OTA of the
+   same image; measured BLE throughput and `min_free_heap`.
+Only then attempt supervised agent-driven balance trials
+([agent testing](../AGENT_TESTING.md), [balance testing](../BALANCE_TESTING.md)).
 
-**Next engineering action:** review that comparison and the
-[arm/wheel recovery investigation](../../evidence/balance-recovery/rollaway-20260921/README.md),
-then develop a bounded recovery prototype that accounts for measured arm-return
-handoff, wheel headroom, static arm COM shift and uncertain inertial reaction.
-Screen against both successful and failed trials. Prior recovery experiments
-regressed cases; none is accepted for upload. Do not reset trim based only on
-the failed run. New robot operations require task-specific authorization.
+**Unverified on hardware:** BLE throughput/MTU/DLE, Wi-Fi + BLE coexistence
+under load, heap headroom, rollback with the installed bootloader, Core2 UI on
+both board revisions, DTR/RTS reset behaviour of the bridge port.
 
-**Other open checks:** OTA works with the transmitter linked but remains slow;
-[timing analysis](../archive/2026-09/OTA_THROUGHPUT_2026-09.md) does not isolate the
-transport cause. Lua v3.1 was verified on GX12 storage; handset boot/runtime and
-structured RF display still need confirmation ([installation record](../archive/2026-09/RADIO_HANDOFF.md)).
+**Balance work carried forward:** fast stand-up failed twice
+(`bailout_angle_error`); the slow comparison later failed lowering
+(`lower_wrong_direction`). Review that comparison and the
+[arm/wheel recovery investigation](../../evidence/balance-recovery/rollaway-20260921/README.md)
+before a bounded recovery prototype. `telemetry/CATALOG.md` now summarizes every
+past run. Do not reset trim based only on the failed run.
 
-**Recovery and ownership:** no parallel checkout retains device ownership after
-consolidation. Coordinate device access explicitly for the next hardware task.
-Use [OTA/recovery](../WIFI_OTA.md); never `uploadfs`. Private packages and backups
-are indexed in local `artifacts/README.md`, including installed v13 and the last
-physically successful `45c1a94` package. Historical worktree paths were retired;
-use the index and verify manifest/image hashes before reuse.
+**Other open items:** Wi-Fi OTA remains slow
+([timing analysis](../archive/2026-09/OTA_THROUGHPUT_2026-09.md)); Lua v3.1
+handset runtime unconfirmed ([record](../archive/2026-09/RADIO_HANDOFF.md));
+Bluetooth has application-level HMAC auth but no BLE pairing/encryption, and
+unauthenticated `Disarm` is accepted by design.
 
 **Security follow-up:** the Wi-Fi password appears in already-published historical
 Git documentation (removed from current files). Coordinate credential rotation;
