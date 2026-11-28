@@ -1167,7 +1167,8 @@ void setup() {
         memcpy(linkHooks.channel_map, map, sizeof(map));
     }
     linkHooks.wifi_enabled = HOPSCOTCH_ENABLE_WIFI != 0;
-    linkService.begin(linkHooks);
+    if (HOPSCOTCH_ENABLE_BLE) linkService.begin(linkHooks);
+    else Serial.println("[Link] Bluetooth link disabled at build time (HOPSCOTCH_ENABLE_BLE=0)");
 
     Serial.println("[Main] Initialization complete, entering control loop");
     Serial.printf("[Main] Control loop: %d Hz, Display: 25 fps, WS: 10 Hz\n", CONTROL_LOOP_HZ);

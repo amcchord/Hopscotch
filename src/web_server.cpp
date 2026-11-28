@@ -134,6 +134,8 @@ void WebUI::setupRoutes() {
         d["link_protocol"] = hoplink::PROTOCOL_VERSION;
         d["telemetry_schema"] = BALANCE_LOG_SCHEMA_VERSION;
         d["boot_health"] = bootHealth.load();
+        d["bluetooth_link"] = HOPSCOTCH_ENABLE_BLE != 0;
+        d["wifi_modem_sleep"] = HOPSCOTCH_ENABLE_BLE != 0;  // required for Wi-Fi/BLE coexistence
         d["running_slot"] = _runningSlot;
         d["image_sha256"] = _imageSha;
         d["ota_capacity"] = _otaCapacity;
@@ -440,7 +442,12 @@ void WebUI::run() {
     }
     _otaCapacity = next ? next->size : 0;
     WiFi.persistent(false); WiFi.setAutoReconnect(false);
-    WiFi.mode(WIFI_STA); WiFi.setHostname("hopscotch"); WiFi.setSleep(false);
+    // Wi-Fi/Bluetooth coexistence requires modem sleep: with WIFI_PS_NONE the
+    // IDF coexistence library aborts inside esp_bt_controller_enable() ("Should
+    // enable WiFi modem sleep when both WiFi and Bluetooth are enabled"). That
+    // boot panic was observed on the robot (core dump, 2026-11-28) and the
+    // rollback restored the previous image. Without Bluetooth keep it off.
+    WiFi.mode(WIFI_STA); WiFi.setHostname("hopscotch"); WiFi.setSleep(HOPSCOTCH_ENABLE_BLE != 0);
     // Arduino 2.0.16 defaults to FAST_SCAN, which stops at the first SSID
     // match. Retain these policies for boot and all maintenance-only reconnects.
     WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);

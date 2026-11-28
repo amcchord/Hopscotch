@@ -13,6 +13,11 @@
 #ifndef HOPSCOTCH_ENABLE_WIFI
 #define HOPSCOTCH_ENABLE_WIFI 1
 #endif
+// Build with -DHOPSCOTCH_ENABLE_BLE=0 for the previous Wi-Fi-only firmware
+// (no Bluetooth link; Wi-Fi modem sleep stays off).
+#ifndef HOPSCOTCH_ENABLE_BLE
+#define HOPSCOTCH_ENABLE_BLE 1
+#endif
 
 class WebUI {
 public:
