@@ -29,6 +29,12 @@ Verification: `./scripts/check_project.sh` passed from a clean tree (native
 suites, 107 Python tests, radio, dashboard, robot build 41.9% flash / 19.2%
 RAM, Core2 build 12.0% flash); log in ignored `output/check_project_final.log`.
 CLI exercised against the emulator; `hop build` packaging verified.
+Local clean-room CI (`scripts/ci_local.sh`: fresh clone, CI-owned envs,
+example header) then found a timing-dependent failure: `RobotLink.ota()` sent
+a Hello mid-session, which revokes agent control and disarms. Fixed in
+`942cb53`; ci_local passed twice on that commit (≈80 s). It also showed that
+PlatformIO in the shared `~/.platformio` rejects Python 3.14, so PlatformIO
+environments use 3.13. GitHub Actions passed on `8cecb5e`.
 Not verified: anything on hardware (BLE throughput, coexistence, heap,
 bootloader rollback, Core2 UI). No robot, Core2, handset, settings, firmware
 deployment or motion operations occurred. Next: authorized hardware bring-up
