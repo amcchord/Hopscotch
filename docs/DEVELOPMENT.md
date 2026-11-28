@@ -23,11 +23,25 @@ existing configured header intact. Configured builds contain credentials.
 Run `./scripts/check_project.sh` from a clean source checkout for integration:
 
 - 12 native motion, motor, RC, network-safety and OTA-progress executables;
-- Python test discovery, Python/shell syntax and diff whitespace checks;
-- the pinned PlatformIO ESP32 build, including checked Async TCP patches;
+- Bluetooth link natives: shared protocol (CRC/COBS/SHA-256/HMAC vectors),
+  RC source arbitration, robot link session, boot health and the Core2 bridge
+  queues, plus the native link emulator build;
+- Python test discovery (including C++↔Python protocol vectors, host link and
+  CLI tests against the emulator, and the telemetry decoder/dataset checks),
+  Python/shell syntax and diff whitespace checks;
+- the pinned PlatformIO robot build (Async TCP patches, NimBLE 1.4.3) and the
+  Core2 bridge build (`controller/`);
 - radio native fixtures, Lua syntax, display and logging tests;
 - dashboard syntax and eight SHA-256 vectors;
 - actual OTA methods and pinned TCP polling in the host transport harness.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the same script on every push
+with the example network header; it never contacts a device.
+
+Try host-tool changes against the emulator before any robot:
+`./hop emulator`, then `HOPSCOTCH_API_TOKEN=test-token ./hop link status --port socket://127.0.0.1:PORT`.
+After a new saved run, `python -m hoptools.telemetry build-dataset` refreshes
+`telemetry/` (deterministic; `validate-dataset` checks it).
 
 This script makes no robot requests. The compiler emits existing Arduino macro
 redefinition warnings; inspect other warnings/failures rather than hiding output.

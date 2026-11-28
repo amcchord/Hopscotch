@@ -51,7 +51,9 @@ command `link.conn.bridge_command({"cmd": "sim", "radio_link": 1,
 - **The radio wins.** While the GX12 is linked, any change of either arm
   switch (CH9 arms, CH10 drive) returns control to the radio and disarms
   everything (`RcState` `revoked_radio_override`). Flick a switch to stop an agent.
-- **Core2 STOP** sends `Disarm` straight to the robot; no host involved.
+- **Core2 STOP** sends `Disarm` straight to the robot; no host involved. It
+  then latches: the bridge refuses `RcTake` (bridge `error` event) until a
+  person presses B on the Core2, so an agent cannot immediately retake control.
 - **Freshness.** The transmitter sends 50 Hz. A frame older than 300 ms is
   "link down" and triggers the normal RC-loss failsafe (balance hard abort,
   drive emergency stop, arm hold); standing drive also needs frames ≤100 ms

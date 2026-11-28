@@ -1,39 +1,50 @@
 # Hopscotch project map
 
 ESP32-S3 firmware for a six-motor robot: four drive wheels, two arms, GX12/ELRS
-control, experimental balancing, Wi-Fi telemetry and application OTA.
+control, experimental balancing, Wi-Fi telemetry/OTA, and a Bluetooth LE link
+to an M5Stack Core2 bridge for agent-driven closed-loop testing.
 
 Start with [current state](docs/progress/CURRENT.md). The root checkout and
 GitHub `main` are the integration baseline. Read only the records relevant to
 the task; [the docs index](docs/README.md) routes deeper investigation.
+Development goals: robust balance, arm motion while balancing, and jumping
+while balancing, tested in closed loop over the Bluetooth link.
 
 | Work | Entry points |
 | --- | --- |
 | Stand-up, balance, lowering | `src/balance_controller.*`, `balance_tip_up.h`, `balance_lower.h`, `balance_math.h`, `balance_pilot.h` |
 | Drive, motors, RC | `src/drive_controller.*`, `motor_manager.*`, `robstride.*`, `crsf.*`, `main.cpp` |
-| Wi-Fi/OTA and dashboard | `src/web_server.*`, `network_safety.h`, `ota_progress.h`, `data/network.html`, `scripts/robot_wifi.py` |
+| Bluetooth link (robot) | `src/link_service.*` (NimBLE), `link_session.*` (portable protocol), `rc_source.h` (radio vs agent), [protocol](docs/LINK_PROTOCOL.md) |
+| Core2 bridge firmware | `controller/` ([README](controller/README.md)); shared header `lib/hoplink/` |
+| Host tools / agent API | `./hop`, `hoptools/link/` (`RobotLink`, `VirtualTransmitter`), [agent testing](docs/AGENT_TESTING.md) |
+| Telemetry | `src/balance_telemetry.h` (record), `hoptools/telemetry/` (decoder), `telemetry/CATALOG.md` (all past runs), [format](docs/TELEMETRY_FORMAT.md) |
+| Wi-Fi/OTA, boot rollback, dashboard | `src/web_server.*`, `boot_health.h`, `network_safety.h`, `data/network.html`, `scripts/robot_wifi.py`, [OTA guide](docs/WIFI_OTA.md) |
 | Radio display | `radio/SCRIPTS/TELEMETRY/hop.lua`, [radio guide](radio/README.md) |
 | Architecture and hardware | [Firmware reference](docs/FIRMWARE.md), [protocol detail](docs/PROJECT.md) |
 
-The 200 Hz balance task and control owner run on core 1; networking runs on
-core 0. Only the control owner grants maintenance. [Durable decisions](docs/progress/DECISIONS.md)
+The 200 Hz balance task and control owner run on core 1; Wi-Fi, Bluetooth and
+all formatting run on core 0. Only the control owner grants maintenance (flash
+access) and chooses the active RC source. [Durable decisions](docs/progress/DECISIONS.md)
 explain the constraints. Hardware truth comes from versioned release/trial
-evidence, not a branch name or a simulator result.
+evidence, not a branch name, an emulator or a simulator result.
 
 ```sh
-./scripts/check_project.sh       # complete offline checks + pinned firmware build
-./scripts/build.sh               # build only; never uploads
+./hop --help                     # front door: link, wifi, telemetry, build, ota, emulator
+./scripts/check_project.sh       # complete offline checks + both pinned firmware builds
+./scripts/build.sh               # robot build only; never uploads
+./scripts/build_controller.sh    # Core2 bridge build only
+./hop emulator                   # virtual robot + bridge for trying host tools
 .venv/bin/python -m unittest discover -s tests -v
-./scripts/check_radio_telemetry.sh
 ```
 
-The existing `.venv` supplies analysis packages; `.venv-pio` supplies PlatformIO.
-See [development setup](docs/DEVELOPMENT.md) for a fresh checkout and checks.
-Device commands and recovery live only in [the OTA guide](docs/WIFI_OTA.md).
+The existing `.venv` supplies analysis packages and pyserial; `.venv-pio`
+supplies PlatformIO. See [development setup](docs/DEVELOPMENT.md) for a fresh
+checkout and checks. Device commands and recovery live in [the OTA guide](docs/WIFI_OTA.md)
+and [agent testing](docs/AGENT_TESTING.md).
 
-`src/`, `data/`, `radio/`, `scripts/`, and `tests/` are active development.
-`evidence/` and `telemetry_logs/` retain research data at stable paths because
-analysis and tests refer to them. `docs/archive/` holds dated reports and old
-journals. These stay in Git but are excluded from default searches.
-`output/` is reproducible scratch output; `artifacts/` holds private retained
-packages. Neither belongs on GitHub. Use the local artifact index for recovery.
+`src/`, `lib/`, `controller/`, `hoptools/`, `data/`, `radio/`, `scripts/` and
+`tests/` are active development. `evidence/` and `telemetry_logs/` retain raw
+research data byte-exact at stable paths; `telemetry/` is the derived,
+regenerable standardized dataset. `docs/archive/` holds dated reports and old
+journals. `output/` is reproducible scratch output; `artifacts/` holds private
+retained packages. Neither belongs on GitHub. Use the local artifact index for recovery.
