@@ -1,0 +1,174 @@
+#pragma once
+// RC source arbitration: the GX12 radio (CRSF) or the Bluetooth link's
+// "virtual transmitter". Both carry the same 16 CRSF channels, so all existing
+// arming, rearm, trigger and failsafe logic in the control task is reused.
+// Pure logic (no Arduino/FreeRTOS); unit-tested in tests/test_rc_source.cpp.
+// Rules are specified in docs/LINK_PROTOCOL.md ("Control over the link").
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+#include "hoplink.h"
+
+namespace rc_source {
+
+using hoplink::RcReason;
+using hoplink::RcSource;
+
+// Single-writer (link task) / single-reader (control task) mailbox for the
+// latest virtual RC frame plus take/release requests. A seqlock keeps the
+// 16-channel copy coherent across cores without blocking either side.
+class VirtualRcMailbox {
+public:
+    // Link task.
+    void write(const uint16_t channels[16], uint32_t now_ms) {
+        const uint32_t s = _seq.load(std::memory_order_relaxed);
+        _seq.store(s + 1, std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_release);
+        memcpy(_channels, channels, sizeof(_channels));
+        _rx_ms = now_ms;
+        std::atomic_thread_fence(std::memory_order_release);
+        _seq.store(s + 2, std::memory_order_release);
+        _valid.store(true, std::memory_order_release);
+        _frames.fetch_add(1, std::memory_order_relaxed);
+    }
+    void reject() { _rejected.fetch_add(1, std::memory_order_relaxed); }
+    void requestTake() { _take.store(true); }
+    void requestRelease() { _release.store(true); }
+    void setSession(bool connected, bool authenticated) {
+        _connected.store(connected); _authenticated.store(connected && authenticated);
+        if (!connected) _valid.store(false);
+    }
+
+    // Control task. Returns false if no frame has ever been received.
+    bool read(uint16_t channels[16], uint32_t& rx_ms) const {
+        if (!_valid.load(std::memory_order_acquire)) return false;
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            const uint32_t before = _seq.load(std::memory_order_acquire);
+            if (before & 1u) continue;
+            memcpy(channels, _channels, sizeof(_channels));
+            rx_ms = _rx_ms;
+            std::atomic_thread_fence(std::memory_order_acquire);
+            if (_seq.load(std::memory_order_relaxed) == before) return true;
+        }
+        return false;  // writer kept racing; treat as no fresh frame this tick
+    }
+    bool takeRequested() { return _take.exchange(false); }
+    bool releaseRequested() { return _release.exchange(false); }
+    bool connected() const { return _connected.load(); }
+    bool authenticated() const { return _authenticated.load(); }
+    uint32_t frames() const { return _frames.load(std::memory_order_relaxed); }
+    uint32_t rejected() const { return _rejected.load(std::memory_order_relaxed); }
+
+    // Control task publishes arbitration state; link task reports it.
+    void publishState(RcSource source, RcReason reason) {
+        _state.store(static_cast<uint16_t>((static_cast<uint16_t>(source) << 8) | static_cast<uint8_t>(reason)));
+        _state_version.fetch_add(1);
+    }
+    uint32_t stateVersion() const { return _state_version.load(); }
+    RcSource source() const { return static_cast<RcSource>(_state.load() >> 8); }
+    RcReason reason() const { return static_cast<RcReason>(_state.load() & 0xFF); }
+
+private:
+    uint16_t _channels[16] = {};
+    uint32_t _rx_ms = 0;
+    std::atomic<uint32_t> _seq{0}, _frames{0}, _rejected{0}, _state_version{0};
+    std::atomic<uint16_t> _state{0};
+    std::atomic<bool> _valid{false}, _take{false}, _release{false};
+    std::atomic<bool> _connected{false}, _authenticated{false};
+};
+
+struct Inputs {
+    uint32_t now_ms = 0;
+    bool radio_link_up = false;
+    bool radio_drive_sw = false, radio_arms_sw = false;   // radio CH10 / CH9 HIGH
+    bool all_disarmed = false;   // no group armed or arming, no motor enabled
+    bool idle = false;           // no balance, maintenance, calibration, test, simulation, log save
+    bool link_connected = false, link_authenticated = false;
+    bool link_frame_valid = false;
+    uint32_t link_frame_age_ms = UINT32_MAX;
+    bool link_drive_sw = false, link_arms_sw = false;     // switches in the latest link frame
+    bool take_request = false, release_request = false;
+    bool disarm_request = false;  // any web/link/USB disarm serviced this tick
+};
+
+struct Outputs {
+    RcSource source = RcSource::Radio;
+    bool changed = false;        // source changed this tick
+    bool force_disarm = false;   // revoke: run the full emergency-disarm path
+    bool reset_edges = false;    // re-latch switch/trigger edge state
+    bool report = false;         // reason updated (send RcState)
+    RcReason reason = RcReason::None;
+};
+
+class Arbiter {
+public:
+    Outputs update(const Inputs& in) {
+        Outputs out;
+        out.source = _source;
+        if (_source == RcSource::Link) {
+            RcReason revoke = RcReason::None;
+            if (in.release_request) revoke = RcReason::Released;
+            else if (in.disarm_request) revoke = RcReason::RevokedDisarm;
+            else if (!in.link_connected) revoke = RcReason::RevokedDisconnect;
+            else if (!in.link_frame_valid || in.link_frame_age_ms > hoplink::RC_REVOKE_MS) revoke = RcReason::RevokedTimeout;
+            else if (radioOverride(in)) revoke = RcReason::RevokedRadioOverride;
+            if (revoke != RcReason::None) {
+                _source = RcSource::Radio;
+                _baseline_valid = false;
+                out.source = _source;
+                out.changed = out.force_disarm = out.reset_edges = out.report = true;
+                out.reason = _reason = revoke;
+                return out;
+            }
+            if (in.take_request) { out.report = true; out.reason = _reason = RcReason::Granted; }
+            return out;
+        }
+        if (in.release_request && !in.take_request) {
+            out.report = true; out.reason = _reason = RcReason::Released;  // nothing to revoke
+            return out;
+        }
+        if (!in.take_request) return out;
+        RcReason denied = RcReason::None;
+        if (!in.link_connected || !in.link_authenticated) denied = RcReason::DeniedUnauthorized;
+        else if (!in.all_disarmed) denied = RcReason::DeniedArmed;
+        else if (!in.idle) denied = RcReason::DeniedBusy;
+        else if (!in.link_frame_valid || in.link_frame_age_ms > hoplink::RC_FRAME_TIMEOUT_MS) denied = RcReason::DeniedNoFrame;
+        else if (in.link_drive_sw || in.link_arms_sw) denied = RcReason::DeniedSwitchesHigh;
+        else if (in.radio_link_up && (in.radio_drive_sw || in.radio_arms_sw)) denied = RcReason::DeniedRadioArmed;
+        out.report = true;
+        if (denied != RcReason::None) { out.reason = _reason = denied; return out; }
+        _source = RcSource::Link;
+        _baseline_valid = in.radio_link_up;
+        _baseline_drive = in.radio_drive_sw; _baseline_arms = in.radio_arms_sw;
+        out.source = _source;
+        out.changed = out.reset_edges = true;
+        out.reason = _reason = RcReason::Granted;
+        return out;
+    }
+    RcSource source() const { return _source; }
+    RcReason reason() const { return _reason; }
+
+private:
+    // Any observed change of a radio arm switch while the radio is linked
+    // returns control to the operator. Linking (or relinking) only records a
+    // baseline; it never revokes by itself.
+    bool radioOverride(const Inputs& in) {
+        if (!in.radio_link_up) { _baseline_valid = false; return false; }
+        if (!_baseline_valid) {
+            _baseline_valid = true;
+            _baseline_drive = in.radio_drive_sw; _baseline_arms = in.radio_arms_sw;
+            return false;
+        }
+        return in.radio_drive_sw != _baseline_drive || in.radio_arms_sw != _baseline_arms;
+    }
+    RcSource _source = RcSource::Radio;
+    RcReason _reason = RcReason::None;
+    bool _baseline_valid = false, _baseline_drive = false, _baseline_arms = false;
+};
+
+inline float normalize(uint16_t raw) {
+    const float v = (static_cast<float>(raw) - hoplink::CRSF_MID) / static_cast<float>(hoplink::CRSF_MAX - hoplink::CRSF_MID);
+    return v < -1.0f ? -1.0f : (v > 1.0f ? 1.0f : v);
+}
+
+}  // namespace rc_source

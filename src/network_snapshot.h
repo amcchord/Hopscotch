@@ -15,6 +15,10 @@ struct NetworkSnapshot {
     bool link_up = false, balance_active = false, saving_log = false;
     bool rearm_required = true, maintenance = false, safe = false;
     bool calibration = false, test = false, simulation = false;
+    // Link telemetry (schema additions are append-only for the JSON/BLE views).
+    bool radio_link_up = false, log_available = false;
+    uint8_t rc_source = 0, balance_state_id = 0;
+    uint16_t log_samples = 0;
     int8_t rssi = 0;
     uint8_t lq = 0;
     uint16_t inner_fault = 0, channels[16] = {};

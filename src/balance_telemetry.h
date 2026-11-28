@@ -127,6 +127,30 @@ struct BalanceLogConfigSnapshot {
     float curve_sp[BALANCE_LOG_MAX_CURVE_POINTS];
 };
 
+static constexpr uint32_t BALANCE_LOG_MAGIC = 0x324C4142;  // "BAL2"
+static constexpr uint16_t BALANCE_LOG_SCHEMA_VERSION = 13;
+
+// On-flash saved-run file: this header, then sample_count samples. The same
+// bytes are downloaded raw over Wi-Fi (/api/log.bin) and Bluetooth, and
+// decoded by hoptools.telemetry (docs/TELEMETRY_FORMAT.md).
+struct BalanceLogFileHeader {
+    uint32_t magic;
+    uint16_t schema_version;
+    uint16_t header_size;
+    uint16_t sample_size;
+    uint16_t reserved;       // telemetry feature bits (see BalanceController::dumpLog)
+    uint32_t sample_count;
+    uint32_t start_uptime_ms;
+    uint32_t end_uptime_ms;
+    uint32_t checksum;       // FNV-1a 32 over the sample bytes
+    char build_date[12];
+    char build_time[9];
+    char test_note[64];
+    char end_reason[48];
+    BalanceLogConfigSnapshot config;
+};
+static_assert(sizeof(BalanceLogFileHeader) == 388, "Saved-run header layout changed");
+
 namespace balance_log {
 static constexpr uint16_t V2_SAMPLE_BYTES = 220;
 static constexpr uint16_t V3_SAMPLE_BYTES = 236;

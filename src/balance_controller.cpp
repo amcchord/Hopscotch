@@ -9,26 +9,6 @@
 
 namespace {
 
-static constexpr uint32_t BALANCE_LOG_MAGIC = 0x324C4142;  // "BAL2"
-static constexpr uint16_t BALANCE_LOG_SCHEMA_VERSION = 13;
-
-struct BalanceLogFileHeader {
-    uint32_t magic;
-    uint16_t schema_version;
-    uint16_t header_size;
-    uint16_t sample_size;
-    uint16_t reserved;
-    uint32_t sample_count;
-    uint32_t start_uptime_ms;
-    uint32_t end_uptime_ms;
-    uint32_t checksum;
-    char build_date[12];
-    char build_time[9];
-    char test_note[64];
-    char end_reason[48];
-    BalanceLogConfigSnapshot config;
-};
-
 static_assert(sizeof(BalanceSample) == 240,
               "BalanceSample size changed; re-check LittleFS capacity");
 static_assert(sizeof(BalanceSample) * BALANCE_LOG_MAX_SAMPLES < 1450000,
