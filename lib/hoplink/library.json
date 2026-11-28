@@ -1,0 +1,8 @@
+{
+  "name": "hoplink",
+  "version": "1.0.0",
+  "description": "Hopscotch robot link protocol (BLE frames, USB serial COBS packets). Header-only, shared by robot and Core2 bridge firmware.",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": { "includeDir": "src", "srcDir": "src" }
+}
