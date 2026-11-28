@@ -4,6 +4,22 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-28 — Core2 bridge flashed and verified over USB
+
+Device: M5Stack Core2 v1.1 (ESP32-D0WDQ6-V3 rev 3.1, 16 MB, CH9102 USB serial)
+on `/dev/cu.usbserial-5A490613411`. Prior flash contents were read to local
+`artifacts/core2-bridge/` before writing (not required; safe to delete).
+Flashed `controller/` from `8e1ea48` with `pio run -d controller -e core2 -t
+upload`; esptool verified all region hashes. The bridge answers `hello`
+(`hopscotch-core2-bridge 1.0.0`, build `8e1ea48e`), `status` (`scanning`) and
+`scan` (no Hopscotch advertiser yet, as expected); Austin confirmed the screen
+shows BLE scanning.
+Found and fixed: `hoptools` forced DTR/RTS low after opening the port, which
+reset the Core2 on every command (measured: uptime back to 1 s, 221 decode
+errors from the boot banner, first request lost). Leaving pyserial's defaults
+keeps it running (uptime 22 → 24 s across commands). Robot untouched; no
+motion. Next: robot firmware bring-up per CURRENT.
+
 ## 2026-11-28 — Bluetooth link, Core2 bridge, telemetry standard, boot rollback
 
 Scope: development readiness for agent-driven closed-loop balance work.

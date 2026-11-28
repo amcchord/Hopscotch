@@ -15,8 +15,13 @@ The Bluetooth firmware has been built and tested offline only (native tests,
 emulator, both PlatformIO builds); **nothing has been flashed**. No robot,
 Core2, handset, settings or motion operations occurred.
 
-**Next action — hardware bring-up (needs task authorization):**
-1. Attach the Core2 by USB; flash it (`pio run -d controller -e core2 -t upload`).
+**Core2 bridge:** flashed November 28 from `8e1ea48` (Core2 v1.1, CH9102,
+16 MB) and verified over USB: `hello`, `status`, `scan`; screen shows BLE
+scanning. Opening the port no longer resets it (DTR/RTS left at defaults). Its
+radio is unproven until the robot advertises.
+
+**Next action — robot bring-up (needs task authorization):**
+1. Attach the robot (USB) or confirm Wi-Fi OTA.
 2. Save the robot's current run, then install the new robot firmware: USB, or
    Wi-Fi OTA of `./hop build` output (`./hop ota --via wifi`). Support and
    disarm the robot first.
@@ -29,7 +34,7 @@ Only then attempt supervised agent-driven balance trials
 
 **Unverified on hardware:** BLE throughput/MTU/DLE, Wi-Fi + BLE coexistence
 under load, heap headroom, rollback with the installed bootloader, Core2 UI on
-both board revisions, DTR/RTS reset behaviour of the bridge port.
+both board revisions (only the v1.1 has been flashed).
 
 **Balance work carried forward:** fast stand-up failed twice
 (`bailout_angle_error`); the slow comparison later failed lowering

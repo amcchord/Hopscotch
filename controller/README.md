@@ -175,11 +175,16 @@ It runs from `scripts/check_balance_candidate.sh`.
   boot banner at 115200 baud before the firmware starts. The bridge then sends
   a lone `0x00` delimiter and a `hello` event, so the host decoder resyncs.
   Opening the port can reset the Core2 through the DTR/RTS auto-reset
-  circuit. A fresh `hello` right after opening means that happened. Open the
-  port with DTR and RTS deasserted to avoid it.
+  circuit; a fresh `hello` and a small `up` value right after opening mean
+  that happened. Measured on a Core2 v1.1 (CH9102, macOS): opening with
+  pyserial's defaults (both lines raised together by the OS) does **not**
+  reset it; forcing DTR/RTS low after opening resets it every time.
+  `hoptools` therefore leaves both lines at their defaults.
 - **Stuck on `SCANNING` / "no robot found":** the robot firmware must
   advertise the hoplink service and must not already be connected to another
-  central. `{"cmd":"scan"}` lists what the bridge can see.
+  central. `{"cmd":"scan"}` lists the Hopscotch candidates the bridge can see (other
+  BLE devices are filtered out, so an empty list is normal until the robot
+  advertises).
 - **`mtu < 247` log:** the robot will not stream full 242-byte payloads.
   Status and live samples need the full MTU.
 - **`txdrop` growing while connected:** the host is sending faster than BLE

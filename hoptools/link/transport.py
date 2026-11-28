@@ -85,11 +85,11 @@ def open_port(url_or_device: str, baudrate: int = P.SERIAL_BAUD) -> Any:
     try:
         port = serial.serial_for_url(url_or_device, baudrate=baudrate, timeout=0, write_timeout=2,
                                      do_not_open=True)
-        if "://" not in url_or_device:
-            # Keep DTR/RTS deasserted so opening the port does not reset an ESP32 bridge
-            # through its auto-program circuit (which would drop the BLE link).
-            port.dtr = False
-            port.rts = False
+        # Leave DTR/RTS at pyserial's defaults. Measured on the Core2 (CH9102,
+        # macOS, 2026-11-28): the OS raises both lines together on open, which
+        # the ESP32 auto-program circuit ignores, so the bridge keeps running and
+        # stays connected. Forcing them low after open reset the Core2 every
+        # time (uptime back to ~1 s, BLE link dropped, first request lost).
         port.open()
         return port
     except (serial.SerialException, OSError, ValueError) as exc:
