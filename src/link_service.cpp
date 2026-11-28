@@ -24,7 +24,7 @@ LinkService* service = nullptr;
 NimBLECharacteristic* txChar = nullptr;
 
 struct Inbound {
-    uint8_t kind;
+    uint32_t gen;   // connection generation at arrival
     uint8_t len;
     uint8_t data[hoplink::MAX_FRAME];
 };
@@ -43,7 +43,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
         if (!service) return;
         service->setConnHandle(0xFFFF);
         service->setMtu(23);
-        service->enqueueFromBle(LinkService::EventKind::Disconnected, nullptr, 0);
+        service->connectionChanged(false);
     }
     void onMTUChange(uint16_t mtu, ble_gap_conn_desc*) override {
         if (service) service->setMtu(mtu);
@@ -53,7 +53,7 @@ class RxCallbacks : public NimBLECharacteristicCallbacks {
     void onWrite(NimBLECharacteristic* c, ble_gap_conn_desc*) override {
         if (!service) return;
         const NimBLEAttValue v = c->getValue();
-        service->enqueueFromBle(LinkService::EventKind::Frame, v.data(), v.length());
+        service->enqueueFrame(v.data(), v.length());
     }
 };
 class TxCallbacks : public NimBLECharacteristicCallbacks {
@@ -61,8 +61,7 @@ class TxCallbacks : public NimBLECharacteristicCallbacks {
         if (!service) return;
         service->setConnHandle(desc->conn_handle);
         // A session starts once notifications are enabled, so no reply is lost.
-        service->enqueueFromBle((value & 1) ? LinkService::EventKind::Connected : LinkService::EventKind::Disconnected,
-                                nullptr, 0);
+        service->connectionChanged((value & 1) != 0);
     }
 };
 }  // namespace
@@ -260,18 +259,22 @@ void LinkService::begin(const Hooks& hooks) {
     // NimBLE's host task and controller are pinned to core 0 (sdkconfig and
     // nimconfig); initializing from a core-0 task keeps its interrupts there.
     if (xTaskCreatePinnedToCore([](void* p) { static_cast<LinkService*>(p)->run(); },
-            "LinkTask", 8192, this, 3, nullptr, 0) != pdPASS)
+            "LinkTask", 8192, this, 1, nullptr, 0) != pdPASS)
         Serial.println("[Link] Task creation failed; Bluetooth link disabled");
 }
 
-void LinkService::enqueueFromBle(EventKind kind, const uint8_t* data, size_t len) {
-    if (!_inbound) return;
+void LinkService::enqueueFrame(const uint8_t* data, size_t len) {
+    if (!_inbound || !_subscribed.load()) return;
     Inbound item;
-    item.kind = static_cast<uint8_t>(kind);
-    item.len = static_cast<uint8_t>(len > sizeof(item.data) ? 0 : len);
+    item.gen = _conn_gen.load();
+    item.len = static_cast<uint8_t>(len > sizeof(item.data) ? 0 : len);   // oversize -> malformed (len 0)
     if (data && item.len) memcpy(item.data, data, item.len);
-    if (len > sizeof(item.data)) item.kind = static_cast<uint8_t>(EventKind::Frame);  // oversize -> malformed (len 0)
     if (xQueueSend(_inbound, &item, 0) != pdTRUE) _inbound_drops.fetch_add(1);
+}
+
+void LinkService::connectionChanged(bool subscribed) {
+    _subscribed.store(subscribed);
+    _conn_gen.fetch_add(1);   // the link task ends the old session and starts a new one
 }
 
 void LinkService::pushLiveSample(uint16_t index, const BalanceSample& sample) {
@@ -328,21 +331,25 @@ void LinkService::run() {
     static BleTransport transport(*this);
     static LinkRobotAdapter robot(*this);
     static hoplink_robot::LinkSession session(robot, transport);
+    // NimBLE init above ran at priority 1 so a stuck host sync cannot starve
+    // the priority-2 network task; normal service runs at priority 3.
+    vTaskPrioritySet(nullptr, 3);
+    uint32_t seen_gen = _conn_gen.load();
     Inbound item;
+    auto syncConnection = [&]() {
+        const uint32_t gen = _conn_gen.load();
+        if (gen == seen_gen) return;
+        seen_gen = gen;
+        // Any change ends the previous session (and its authentication).
+        if (session.connected()) { session.onDisconnect(); Serial.println("[Link] Session ended"); }
+        if (_subscribed.load()) { session.onConnect(); Serial.println("[Link] Session started"); }
+    };
     for (;;) {
+        syncConnection();
         if (xQueueReceive(_inbound, &item, pdMS_TO_TICKS(2)) == pdTRUE) {
             do {
-                switch (static_cast<EventKind>(item.kind)) {
-                case EventKind::Connected:
-                    if (!session.connected()) { session.onConnect(); Serial.println("[Link] Session started"); }
-                    break;
-                case EventKind::Disconnected:
-                    if (session.connected()) { session.onDisconnect(); Serial.println("[Link] Session ended"); }
-                    break;
-                case EventKind::Frame:
-                    session.onFrame(item.data, item.len);
-                    break;
-                }
+                syncConnection();
+                if (item.gen == seen_gen) session.onFrame(item.data, item.len);   // drop frames from an old connection
             } while (xQueueReceive(_inbound, &item, 0) == pdTRUE);
         }
         session.poll();

@@ -63,7 +63,8 @@ forwarded to the host.
 2. Host sends `Auth` with `HMAC-SHA256(token, "hoplink-auth-v1" || nonce)`.
    `token` is `HOPSCOTCH_API_TOKEN` from the local `src/network_secrets.h`.
    Robot replies `Result` (`Ok` or `Unauthorized`); five failures disconnect.
-3. Authentication lasts until disconnect. Unauthenticated peers may only use
+3. Authentication lasts until disconnect or the next `Hello`, which starts a
+   new session (streams stop; any link RC control is revoked). Unauthenticated peers may only use
    `Hello`, `Auth`, `Ping`, `StatusReq` and `Disarm` (stopping is always allowed).
 
 ## Messages
@@ -111,8 +112,9 @@ reports the robot's channel map; `hoptools.link.rc` names the controls.
   which triggers the existing RC-loss failsafe (balance hard abort, drive
   emergency stop, arm hold). Standing drive additionally requires ≤100 ms age.
 - **Revocation** (back to radio, all motors disarmed, rearm required): stale for
-  1 s, BLE disconnect, `RcRelease`, `Disarm`, USB/web disarm, or **radio
-  override** — while the radio is linked, any change of either radio arm switch
+  1 s, BLE disconnect, a new session (`Hello` from any host, or lost
+  authentication), `RcRelease` (it wins over an `RcTake` in the same control
+  tick), `Disarm`, USB/web disarm, or **radio override** — while the radio is linked, any change of either radio arm switch
   (CH9/CH10) hands control back to the radio. Flick an arm switch on the GX12 to
   stop an agent.
 - Frames with any channel outside 172–1811 are rejected and counted.

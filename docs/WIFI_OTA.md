@@ -316,12 +316,17 @@ newly installed image in ESP-IDF's *pending verify* state. The pinned Arduino
 `Update.end()` marks a freshly written slot "new", so this applies to Wi-Fi and
 Bluetooth updates alike, including the update that installs this firmware.
 
-- The image is marked valid only after 20 s uptime and 15 consecutive healthy
-  one-second checks: the 50 Hz control loop is ticking and the Bluetooth link
-  started or Wi-Fi connected. `boot_health` then reads `marked_valid`.
+- The image is marked valid after 20 s uptime once 10 consecutive one-second
+  checks were healthy: the 50 Hz control loop is ticking and the Bluetooth
+  link started or Wi-Fi connected. `boot_health` then reads `marked_valid`.
+  Checks during maintenance (log copies, Wi-Fi association), USB motor tests or
+  dumps are skipped, because those pause the control tick by design.
 - A crash, watchdog reset or power loss before that point makes the bootloader
   start the previous slot automatically on the next boot.
-- An image that runs but stays unhealthy for 120 s requests rollback itself.
+- An image that is never seen healthy and accumulates 90 unhealthy checks
+  (after at least 120 s uptime) requests rollback itself. Once an image has
+  been seen healthy it is never rolled back; marking only waits for disarm.
+  A failed rollback request is not retried in a loop (`rollback_failed`).
 - Both actions write the otadata flash sector, so they run only while fully
   disarmed under the control-owned maintenance interlock. An armed robot
   postpones the decision; it is never rebooted while armed.

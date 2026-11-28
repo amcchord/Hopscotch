@@ -34,10 +34,16 @@ public:
     void reject() { _rejected.fetch_add(1, std::memory_order_relaxed); }
     void requestTake() { _take.store(true); }
     void requestRelease() { _release.store(true); }
+    // Every call starts a new session epoch: link control granted in an
+    // earlier epoch is revoked, so a new host (or a re-Hello) can never
+    // inherit control without passing the grant checks again.
     void setSession(bool connected, bool authenticated) {
-        _connected.store(connected); _authenticated.store(connected && authenticated);
-        if (!connected) _valid.store(false);
+        const bool authed = connected && authenticated;
+        if (!authed) _valid.store(false);   // frames from a previous session never count
+        _connected.store(connected); _authenticated.store(authed);
+        _epoch.fetch_add(1);
     }
+    uint32_t sessionEpoch() const { return _epoch.load(); }
 
     enum class Read : uint8_t { NoFrame, Ok, Busy };
     // Control task. Busy means the writer was mid-update (for example
@@ -78,7 +84,7 @@ public:
 private:
     uint16_t _channels[16] = {};
     uint32_t _rx_ms = 0;
-    std::atomic<uint32_t> _seq{0}, _frames{0}, _rejected{0}, _state_version{0};
+    std::atomic<uint32_t> _seq{0}, _frames{0}, _rejected{0}, _state_version{0}, _epoch{0};
     std::atomic<uint16_t> _state{0};
     std::atomic<bool> _valid{false}, _take{false}, _release{false};
     std::atomic<bool> _connected{false}, _authenticated{false};
@@ -91,6 +97,7 @@ struct Inputs {
     bool all_disarmed = false;   // no group armed or arming, no motor enabled
     bool idle = false;           // no balance, maintenance, calibration, test, simulation, log save
     bool link_connected = false, link_authenticated = false;
+    uint32_t link_session = 0;    // VirtualRcMailbox::sessionEpoch()
     bool link_frame_valid = false;
     uint32_t link_frame_age_ms = UINT32_MAX;
     bool link_drive_sw = false, link_arms_sw = false;     // switches in the latest link frame
@@ -116,7 +123,8 @@ public:
             RcReason revoke = RcReason::None;
             if (in.release_request) revoke = RcReason::Released;
             else if (in.disarm_request) revoke = RcReason::RevokedDisarm;
-            else if (!in.link_connected) revoke = RcReason::RevokedDisconnect;
+            else if (!in.link_connected || !in.link_authenticated || in.link_session != _session)
+                revoke = RcReason::RevokedDisconnect;   // disconnect, de-auth or a new session
             else if (!in.link_frame_valid || in.link_frame_age_ms > hoplink::RC_REVOKE_MS) revoke = RcReason::RevokedTimeout;
             else if (radioOverride(in)) revoke = RcReason::RevokedRadioOverride;
             if (revoke != RcReason::None) {
@@ -130,7 +138,7 @@ public:
             if (in.take_request) { out.report = true; out.reason = _reason = RcReason::Granted; }
             return out;
         }
-        if (in.release_request && !in.take_request) {
+        if (in.release_request) {   // release wins over a take queued in the same tick
             out.report = true; out.reason = _reason = RcReason::Released;  // nothing to revoke
             return out;
         }
@@ -145,6 +153,7 @@ public:
         out.report = true;
         if (denied != RcReason::None) { out.reason = _reason = denied; return out; }
         _source = RcSource::Link;
+        _session = in.link_session;
         _baseline_valid = in.radio_link_up;
         _baseline_drive = in.radio_drive_sw; _baseline_arms = in.radio_arms_sw;
         out.source = _source;
@@ -170,6 +179,7 @@ private:
     }
     RcSource _source = RcSource::Radio;
     RcReason _reason = RcReason::None;
+    uint32_t _session = 0;
     bool _baseline_valid = false, _baseline_drive = false, _baseline_arms = false;
 };
 

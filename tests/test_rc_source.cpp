@@ -88,6 +88,23 @@ static void testRevocations() {
     Inputs in = eligible();
     in.link_frame_age_ms = hoplink::RC_FRAME_TIMEOUT_MS + 50;
     CHECK(!a.update(in).changed && a.source() == RcSource::Link);
+    // A new session (re-Hello, new host, reconnect) or lost authentication
+    // revokes: control is never inherited without the grant checks.
+    for (int variant = 0; variant < 2; ++variant) {
+        Arbiter s = granted();
+        Inputs next = eligible();
+        if (variant == 0) next.link_session = 1;          // epoch changed
+        else next.link_authenticated = false;
+        next.all_disarmed = false;
+        const Outputs out = s.update(next);
+        CHECK(out.changed && out.force_disarm && out.reason == RcReason::RevokedDisconnect);
+    }
+    // Take and release queued in the same tick: release wins.
+    Arbiter both;
+    in = eligible();
+    in.take_request = in.release_request = true;
+    const Outputs tr = both.update(in);
+    CHECK(both.source() == RcSource::Radio && tr.reason == RcReason::Released && !tr.changed);
     // Repeated take while in control is idempotent and reported.
     in = eligible();
     in.take_request = true;
@@ -148,10 +165,11 @@ static void testMailbox() {
     uint16_t ch[16];
     uint32_t rx = 0;
     CHECK(m.read(ch, rx) == VirtualRcMailbox::Read::NoFrame);
+    const uint32_t e0 = m.sessionEpoch();
     m.setSession(true, false);
-    CHECK(m.connected() && !m.authenticated());
+    CHECK(m.connected() && !m.authenticated() && m.sessionEpoch() == e0 + 1);
     m.setSession(true, true);
-    CHECK(m.authenticated());
+    CHECK(m.authenticated() && m.sessionEpoch() == e0 + 2);
     uint16_t in[16];
     for (int i = 0; i < 16; ++i) in[i] = static_cast<uint16_t>(hoplink::CRSF_MIN + i);
     m.write(in, 1234);
@@ -163,6 +181,12 @@ static void testMailbox() {
     const uint32_t v = m.stateVersion();
     m.publishState(RcSource::Link, RcReason::Granted);
     CHECK(m.stateVersion() == v + 1 && m.source() == RcSource::Link && m.reason() == RcReason::Granted);
+    m.setSession(true, true);
+    m.write(in, 1300);
+    m.setSession(true, false);   // de-authentication (new Hello) invalidates the frame
+    CHECK(m.read(ch, rx) == VirtualRcMailbox::Read::NoFrame);
+    m.setSession(true, true);
+    m.write(in, 1400);
     m.setSession(false, true);   // disconnect clears auth and frame validity
     CHECK(!m.authenticated() && m.read(ch, rx) == VirtualRcMailbox::Read::NoFrame);
     // Concurrent writer/reader: every successful read is internally consistent.

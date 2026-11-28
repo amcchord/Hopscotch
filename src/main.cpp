@@ -919,12 +919,12 @@ static void emergencyDisarm(const char* reason) {
 
 static void serviceWebDisarm() {
     if (webDisarmPending.exchange(false)) {
-        Serial.println("[Main] Emergency disarm requested via web");
         emergencyDisarm("web disarm");
+        Serial.println("[Main] Emergency disarm requested via web");
     }
     if (linkDisarmPending.exchange(false)) {
-        Serial.println("[Main] Emergency disarm requested via Bluetooth link");
         emergencyDisarm("link disarm");
+        Serial.println("[Main] Emergency disarm requested via Bluetooth link");
     }
 }
 
@@ -971,6 +971,7 @@ static void updateRcSource(uint32_t now) {
            && !armCtrl.isInCalMode() && !testModeActive && !simEnabled && !logDownloadActive;
     in.link_connected = mailbox.connected();
     in.link_authenticated = mailbox.authenticated();
+    in.link_session = mailbox.sessionEpoch();
     in.link_frame_valid = linkHave;
     in.link_frame_age_ms = rcLinkAgeMs;
     in.link_drive_sw = linkHave && isSwitchActive(linkChannelNormalized(cs.channel_map.arm_disarm_drive));
@@ -1856,6 +1857,8 @@ static void serviceBootHealth(uint32_t now) {
     in.control_ticks = controlTickCount;
     in.comms_ok = linkService.started() || webUI.connected();
     in.disarmed = !motorMgr.isDriveArmed() && !motorMgr.isArmArmed() && !motorMgr.isArming() && !balanceCtrl.isActive();
+    // Maintenance, USB motor tests and dumps pause the control tick by design.
+    in.paused = webUI.maintenance.busy() || testModeActive || logDownloadActive;
     const auto action = monitor->update(in);
     if (action == boot_health::Action::None) return;
     // otadata is a flash write: only under the control-owned disarmed interlock.

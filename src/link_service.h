@@ -41,9 +41,11 @@ public:
     OtaProgress otaProgress() const;
     bool otaActive() const { return _ota_active.load(); }
 
-    // Internal: NimBLE callbacks and the link task.
-    enum class EventKind : uint8_t { Frame = 0, Connected = 1, Disconnected = 2 };
-    void enqueueFromBle(EventKind kind, const uint8_t* data, size_t len);
+    // Internal: NimBLE callbacks and the link task. Connection state is an
+    // atomic generation (never a droppable queue event); frames carry the
+    // generation they arrived in so a stale frame cannot reach a new session.
+    void enqueueFrame(const uint8_t* data, size_t len);
+    void connectionChanged(bool subscribed);
     void setMtu(uint16_t mtu) { _mtu.store(mtu); }
     void setConnHandle(uint16_t handle) { _conn_handle.store(handle); }
 
@@ -56,6 +58,8 @@ private:
     rc_source::VirtualRcMailbox _mailbox;
     std::atomic<bool> _started{false}, _connected{false}, _marker_request{false}, _note_pending{false}, _ota_active{false};
     std::atomic<uint16_t> _mtu{23}, _conn_handle{0xFFFF};
+    std::atomic<uint32_t> _conn_gen{0};
+    std::atomic<bool> _subscribed{false};
     portMUX_TYPE _note_mux = portMUX_INITIALIZER_UNLOCKED;
     char _note[64] = {};
     std::atomic<uint32_t> _inbound_drops{0}, _live_drops{0};

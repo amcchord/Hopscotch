@@ -201,6 +201,7 @@ public:
         in.all_disarmed = !_drive && !_arms;
         in.idle = _state == 0 && !_ota;
         in.link_connected = mailbox.connected(); in.link_authenticated = mailbox.authenticated();
+        in.link_session = mailbox.sessionEpoch();
         in.link_frame_valid = have; in.link_frame_age_ms = age;
         in.link_drive_sw = have && high(link_ch[CH_DRIVE]); in.link_arms_sw = have && high(link_ch[CH_ARMS]);
         in.take_request = mailbox.takeRequested(); in.release_request = mailbox.releaseRequested();
