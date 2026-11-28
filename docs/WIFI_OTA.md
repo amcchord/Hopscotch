@@ -308,10 +308,32 @@ before selecting that slot, then reboots. Disconnects and 15-second upload
 inactivity abort incomplete updates. There are two existing 3,342,336-byte slots
 and a separate 1.5 MiB filesystem; the partition table is unchanged.
 
-**Automatic boot rollback is not enabled in the existing bootloader.** Failed
-or interrupted uploads preserve the active image, but a valid image with a boot
-bug can still require USB recovery. Do not confuse integrity checking with a
-signed firmware trust chain or automatic health rollback.
+### Boot health and automatic rollback
+
+Firmware from November 2026 onward (`boot_health` in `/api/info`) keeps each
+newly installed image in ESP-IDF's *pending verify* state. The pinned Arduino
+2.0.16 bootloader is built with `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`, and
+`Update.end()` marks a freshly written slot "new", so this applies to Wi-Fi and
+Bluetooth updates alike, including the update that installs this firmware.
+
+- The image is marked valid only after 20 s uptime and 15 consecutive healthy
+  one-second checks: the 50 Hz control loop is ticking and the Bluetooth link
+  started or Wi-Fi connected. `boot_health` then reads `marked_valid`.
+- A crash, watchdog reset or power loss before that point makes the bootloader
+  start the previous slot automatically on the next boot.
+- An image that runs but stays unhealthy for 120 s requests rollback itself.
+- Both actions write the otadata flash sector, so they run only while fully
+  disarmed under the control-owned maintenance interlock. An armed robot
+  postpones the decision; it is never rebooted while armed.
+- USB-flashed images and images verified earlier report `valid` and are not
+  affected. Rollback does not protect against an image that is healthy for the
+  first minute and fails later, and it is not a signed trust chain.
+
+Confirm on the first update: `/api/info` (or `./hop link status`) shows the
+new `git_sha`, then `boot_health` changes from `pending_verify` to
+`marked_valid` within about 20 seconds of boot. If the installed bootloader
+predates rollback support, `boot_health` reports `valid` immediately and USB
+recovery remains the fallback for a boot-broken image.
 
 The [current combined deployment record](../evidence/lowering-v13-integration/README.md)
 identifies the installed image and verified routine update, including unchanged
@@ -335,16 +357,18 @@ or shared logs.
 | --- | --- | --- |
 | `GET /` | No | Embedded dashboard, updated with the application |
 | `GET /api/telemetry` | No | Latest RAM snapshot, JSON schema 1 |
-| `GET /api/info` | No | Build, running slot, image digest, capacity, memory, reset reason and network task cores |
+| `GET /api/info` | No | Build, `git_sha`, `boot_health`, link protocol and telemetry schema, running slot, image digest, capacity, memory, reset reason and network task cores |
 | WebSocket `/ws` | No | Receive-only live telemetry; up to four clients, two queued frames per client |
 | `GET /api/log` | Yes | Checksummed raw saved-run CSV copied under disarmed maintenance |
+| `GET /api/log.bin` | Yes | The saved run as the raw on-flash `BAL2` file (byte-identical to the Bluetooth download); headers `X-Log-CRC32`, `X-Log-Size`; 404 if none, 409 unless disarmed, 429 if a download is active |
 | `POST /api/disarm` | Yes | 202: request queued for control-task execution |
 | `POST /api/wifi/reconnect` | Yes | 202: disarmed association requested |
 | `POST /api/ota` | Yes | Multipart application upload; exact `X-Firmware-Size` and full-file `X-Firmware-SHA256` required |
 | Any `/api/settings`, `/api/change-can-id`, `/api/reset-settings` | — | 410: disabled, including settings GET/export |
 
 Telemetry includes `sequence`, `uptime_ms`, `age_ms`, `drive_armed`, `arm_armed`,
-`arming`, `rearm_required`, the 16 `channels`, RC link/age, `balance`, `motors`,
+`arming`, `rearm_required`, the 16 `channels` and RC link/age of the *active*
+RC source (`rc_source`: `radio` or `link`; `radio_link_up` is the GX12 itself), `balance`, `motors`,
 `power`, `timing`, `wifi`, memory and dropped-frame counts. Maintenance fields
 are `maintenance_allowed`, `maintenance`, `saving_log`, `calibration`,
 `test_mode` and `simulation`. Power values have separate freshness flags;

@@ -74,7 +74,7 @@ forwarded to the host.
 | `StatusReq` 0x10 | → | — | `Status` 0x90 (240 bytes) |
 | `StreamCfg` 0x11 | → | status_hz (0–20), live_samples (0/1) | `Result`; then periodic `Status` / `LiveSample` |
 | `RcTake` 0x20 | → | — | `RcState` 0xA0 |
-| `RcRelease` 0x21 | → | — | `RcState` (always disarms first) |
+| `RcRelease` 0x21 | → | — | `RcState`; disarms everything if the link was in control |
 | `RcFrame` 0x22 | → | 16 × u16 CRSF channels (172–1811), counter, flags | none; ≥20 Hz while controlling |
 | `Disarm` 0x23 | → | — | `Result`; also revokes link control |
 | `Marker` 0x24 | → | — | `Result`; numbered event marker while balancing |

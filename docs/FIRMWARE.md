@@ -147,7 +147,12 @@ still use USB. Wi-Fi does not provide a motion or tuning command console.
 The firmware splits the two ESP32-S3 cores into a **control core** and a **comms core**:
 
 - **Core 1 (control)** — a stall-forensics sentinel (prio 24), the 200 Hz balance task (prio 18: direct IMU acquisition, complementary filter, PD loop, wheel speed commands), and the control task (prio 12, 5 ms cadence with 50 Hz state-machine/drive/arm updates: serial console, CRSF, CAN, arming, failsafe). The Arduino `loopTask` (prio 1) keeps only the display and debug output.
-- **Core 0 (comms)** — Wi-Fi, lwIP, Arduino network events, `async_tcp` (priority 3), and the network task (priority 2). Control publishes bounded RAM snapshots; all network formatting happens here. OTA, saved-file reads and Wi-Fi association require a disarmed interlock because core separation alone cannot prevent cross-core stalls.
+- **Core 0 (comms)** — Wi-Fi, lwIP, Arduino network events, `async_tcp` (priority 3), the network task (priority 2), the NimBLE host/controller and the Bluetooth link task (priority 3). Control publishes bounded RAM snapshots, live samples and run events through queues; all network/link formatting happens here. OTA, saved-file reads and Wi-Fi association require a disarmed interlock because core separation alone cannot prevent cross-core stalls.
+
+The control task reads RC channels from one *active source*: the GX12 (CRSF)
+or the Bluetooth link's virtual transmitter. The arbiter runs at the top of
+each 50 Hz tick; both sources feed the same arming, trigger and failsafe code.
+See [link protocol](LINK_PROTOCOL.md#control-over-the-link-virtual-transmitter).
 
 Control-task gaps over 100 ms are recorded as forensic events (profiler section attribution plus a sentinel-gap discriminator). The profiler is reset at balance entry and frozen at exit, so `bal log` reports only the physical run rather than idle-time download activity.
 
@@ -169,6 +174,12 @@ Balance telemetry schema v10 (same 240-byte samples as v4–v9) records up to 12
 | `display.h/cpp` | 128x128 sprite-based status display |
 | `web_server.h/cpp` | Core-0 networking, WebSocket telemetry, saved-log export and OTA |
 | `network_snapshot.h` / `network_safety.h` | Fixed-size snapshot contract and control-owned maintenance gate |
+| `link_service.h/cpp` | Core-0 NimBLE peripheral and link task for the Core2 bridge |
+| `link_session.h/cpp` | Portable robot side of the [link protocol](LINK_PROTOCOL.md): auth, status/live streaming, virtual RC, raw log download, OTA |
+| `rc_source.h` | Radio vs Bluetooth virtual-transmitter arbitration (take/revoke rules, seqlock mailbox) |
+| `link_status.h` | Snapshot → 240-byte link `Status` |
+| `boot_health.h` | Post-OTA health check: mark valid or roll back |
+| `lib/hoplink/` | Header-only protocol shared with the Core2 bridge (`controller/`) |
 | `data/network.html` | Dashboard embedded in the application |
 | `scripts/robot_wifi.py` | LAN status, validated log download, disarm, reconnect and verified OTA |
 
