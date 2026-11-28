@@ -41,6 +41,12 @@ public:
 
     void onLinkFrame(const uint8_t* frame, size_t len) override {
         using ble_central::WriteResult;
+        if (len >= 1 && frame[0] == static_cast<uint8_t>(hoplink::Type::RcTake)
+            && runtime::stop_latched.load(std::memory_order_relaxed)) {
+            runtime::counters.to_robot_drop.fetch_add(1, std::memory_order_relaxed);
+            if (latched_.allow(now)) runtime::postMessage("error", "%s", "STOP latched on the Core2: press B to allow control");
+            return;
+        }
         const WriteResult r = ble_central::writeFrame(frame, len);
         if (r == WriteResult::Ok) {
             runtime::counters.to_robot.fetch_add(1, std::memory_order_relaxed);
@@ -75,7 +81,7 @@ public:
     }
 
 private:
-    RateLimiter not_connected_, too_long_, busy_, failed_;
+    RateLimiter not_connected_, too_long_, busy_, failed_, latched_;
 };
 
 UartPort g_port;

@@ -63,7 +63,8 @@ void drawLine(size_t row, const UiLine& line) {
 void drawStop() {
     auto& d = M5.Display;
     uint16_t color = COLOR_STOP;
-    const char* text = "STOP";
+    const bool latched = runtime::stop_latched.load();
+    const char* text = latched ? "STOP  (latched: B)" : "STOP";
     switch (g_stop_show) {
         case StopShow::Sent: color = COLOR_STOP_SENT; text = "DISARM SENT"; break;
         case StopShow::Retrying: color = COLOR_STOP_WARN; text = "RETRYING..."; break;
@@ -76,7 +77,7 @@ void drawStop() {
     d.fillRoundRect(4, STOP_Y + 3, 312, STOP_H - 6, 10, color);
     d.setTextColor(TFT_WHITE);
     d.setTextDatum(textdatum_t::middle_center);
-    d.setFont(g_stop_show == StopShow::Ready ? &fonts::FreeSansBold18pt7b : &fonts::FreeSansBold12pt7b);
+    d.setFont(g_stop_show == StopShow::Ready && !latched ? &fonts::FreeSansBold18pt7b : &fonts::FreeSansBold12pt7b);
     d.drawString(text, 160, STOP_Y + STOP_H / 2);
     d.setTextDatum(textdatum_t::top_left);
     d.setFont(&fonts::AsciiFont8x16);
@@ -101,6 +102,7 @@ bool sendDisarm() {
 // Local safety stop: independent of the host. Disarm is sent first, the
 // event and the feedback come after.
 void onStop(uint32_t now) {
+    runtime::stop_latched.store(true);   // before anything else: no retake while we report
     const bool linked = ble_central::connected();
     const bool sent = linked && sendDisarm();
     g_stop_pending = linked && !sent;
@@ -182,9 +184,15 @@ void tick() {
     retryStop(now);
 
     if (M5.BtnB.wasClicked()) {
-        ble_central::Request r;
-        r.kind = ble_central::RequestKind::Reconnect;
-        ble_central::request(r);
+        if (runtime::stop_latched.exchange(false)) {
+            // A person acknowledged the stop; agents may take control again.
+            runtime::postMessage("log", "%s", "STOP latch cleared on the Core2");
+            drawStop();
+        } else {
+            ble_central::Request r;
+            r.kind = ble_central::RequestKind::Reconnect;
+            ble_central::request(r);
+        }
     }
     if (M5.BtnC.wasClicked()) {
         g_details = !g_details;

@@ -6,6 +6,7 @@
 //   Arduino loop (UI) -> STOP events, reads snapshots
 // The queues are lock-free SPSC rings; event producers are serialised by a
 // spinlock inside postEvent().
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 
@@ -17,6 +18,10 @@
 namespace runtime {
 
 extern bridge::BridgeCounters counters;
+// Set by the local STOP control; while set, host RcTake requests are dropped so
+// an agent cannot immediately retake control. Only a person can clear it
+// (button B on the Core2). Disarm and all other frames still pass.
+extern std::atomic<bool> stop_latched;
 extern bridge::FrameQueue<bridge::NOTIFY_QUEUE_FRAMES> notifyQueue;   // producer: NimBLE host task only
 extern bridge::EventQueue<bridge::EVENT_QUEUE_DEPTH> eventQueue;      // producers: postEvent(); consumer: serial task
 extern bridge::HostActivity hostActivity;

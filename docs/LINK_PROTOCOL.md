@@ -49,7 +49,9 @@ Bridge events (chan 1): `{"evt":"hello","fw":…,"version":…,"proto":1}`,
 `{"evt":"stop_pressed"}`, `{"evt":"log","msg":…}`, `{"evt":"error","msg":…}`.
 
 The bridge never needs the robot token. Its STOP control sends `Disarm`
-(seq 0) directly to the robot. When no host has requested status streaming, it
+(seq 0) directly to the robot and then latches: host `RcTake` requests are
+dropped until a person presses B on the Core2. Bridge-originated frames always
+use seq 0, so hosts number their own frames 1–255 and ignore replies for seq 0. When no host has requested status streaming, it
 polls `StatusReq` at 2 Hz to drive its display; those replies are also
 forwarded to the host.
 

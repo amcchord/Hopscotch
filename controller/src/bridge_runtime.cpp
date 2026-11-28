@@ -10,6 +10,7 @@
 namespace runtime {
 
 bridge::BridgeCounters counters;
+std::atomic<bool> stop_latched{false};
 bridge::FrameQueue<bridge::NOTIFY_QUEUE_FRAMES> notifyQueue;
 bridge::EventQueue<bridge::EVENT_QUEUE_DEPTH> eventQueue;
 bridge::HostActivity hostActivity;

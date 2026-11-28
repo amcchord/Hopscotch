@@ -68,14 +68,14 @@ DRIVE safe  ARMS safe  ctl radio           <- red if either group is armed
 bal balancing    tilt -1.3 deg
 batt 24.4V  radio up lq 100  rc fresh
 wheel FL+0.5 FR-1.0 BL+0.0 BR-0.5          <- wheel velocity, rad/s
-A/STOP=disarm  B=reconnect  C=details
+A/STOP=disarm  B=clear latch / reconnect  C=details
 ┌──────────────────── STOP ────────────────────┐
 ```
 
 | Control | Action |
 | --- | --- |
-| Red **STOP** area, or touch button **A** | Sends `Disarm` (seq 0) to the robot at once. Emits `{"evt":"stop_pressed","sent":true\|false}` and vibrates briefly. If the write fails while connected, it retries for 0.5 s. |
-| Touch button **B** | Reconnect. A live link is dropped and re-established immediately. Otherwise a connect attempt starts now. Also turns auto-reconnect back on. |
+| Red **STOP** area, or touch button **A** | Sends `Disarm` (seq 0) to the robot at once. Emits `{"evt":"stop_pressed","sent":true\|false}` and vibrates briefly. If the write fails while connected, it retries for 0.5 s. STOP then **latches**: the bridge drops host `RcTake` requests (replying `{"evt":"error","msg":"STOP latched …"}`) so an agent cannot immediately retake control. The STOP area shows `STOP (latched: B)`. |
+| Touch button **B** | If STOP is latched: clears the latch (a person acknowledges the stop). Otherwise reconnect: a live link is dropped and re-established immediately, or a connect attempt starts now. Also turns auto-reconnect back on. |
 | Touch button **C** | Toggles between the main page and the details page. The details page shows totals, drops, events lost, the build SHA, the last disconnect reason, the remembered robot and the robot uptime. |
 
 A, B and C are the three touch zones printed below the screen. The display
