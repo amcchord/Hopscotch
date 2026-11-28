@@ -1,0 +1,199 @@
+// RC source arbitration rules (src/rc_source.h; docs/LINK_PROTOCOL.md).
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
+#include "rc_source.h"
+
+#define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond); std::exit(1); } } while (0)
+
+using namespace rc_source;
+using hoplink::RcReason;
+using hoplink::RcSource;
+
+static Inputs eligible() {
+    Inputs in;
+    in.now_ms = 1000;
+    in.all_disarmed = true;
+    in.idle = true;
+    in.link_connected = in.link_authenticated = true;
+    in.link_frame_valid = true;
+    in.link_frame_age_ms = 20;
+    return in;
+}
+
+static Arbiter granted(Inputs in = eligible()) {
+    Arbiter a;
+    in.take_request = true;
+    const Outputs out = a.update(in);
+    CHECK(out.changed && out.reset_edges && !out.force_disarm && out.report);
+    CHECK(out.reason == RcReason::Granted && a.source() == RcSource::Link);
+    return a;
+}
+
+static void testDenials() {
+    struct Case { void (*mutate)(Inputs&); RcReason reason; };
+    const Case cases[] = {
+        {[](Inputs& i) { i.link_authenticated = false; }, RcReason::DeniedUnauthorized},
+        {[](Inputs& i) { i.link_connected = false; }, RcReason::DeniedUnauthorized},
+        {[](Inputs& i) { i.all_disarmed = false; }, RcReason::DeniedArmed},
+        {[](Inputs& i) { i.idle = false; }, RcReason::DeniedBusy},
+        {[](Inputs& i) { i.link_frame_valid = false; }, RcReason::DeniedNoFrame},
+        {[](Inputs& i) { i.link_frame_age_ms = hoplink::RC_FRAME_TIMEOUT_MS + 1; }, RcReason::DeniedNoFrame},
+        {[](Inputs& i) { i.link_drive_sw = true; }, RcReason::DeniedSwitchesHigh},
+        {[](Inputs& i) { i.link_arms_sw = true; }, RcReason::DeniedSwitchesHigh},
+        {[](Inputs& i) { i.radio_link_up = true; i.radio_drive_sw = true; }, RcReason::DeniedRadioArmed},
+        {[](Inputs& i) { i.radio_link_up = true; i.radio_arms_sw = true; }, RcReason::DeniedRadioArmed},
+    };
+    for (const auto& c : cases) {
+        Arbiter a;
+        Inputs in = eligible();
+        c.mutate(in);
+        in.take_request = true;
+        const Outputs out = a.update(in);
+        CHECK(a.source() == RcSource::Radio && !out.changed && !out.force_disarm && out.report);
+        CHECK(out.reason == c.reason);
+    }
+    // A radio that is unlinked may have stale HIGH switch values; they do not deny.
+    Inputs in = eligible();
+    in.radio_drive_sw = true;
+    granted(in);
+    // Without a take request nothing happens and nothing is reported.
+    Arbiter idle;
+    const Outputs out = idle.update(eligible());
+    CHECK(!out.report && !out.changed && idle.source() == RcSource::Radio);
+}
+
+static void testRevocations() {
+    struct Case { void (*mutate)(Inputs&); RcReason reason; };
+    const Case cases[] = {
+        {[](Inputs& i) { i.release_request = true; }, RcReason::Released},
+        {[](Inputs& i) { i.disarm_request = true; }, RcReason::RevokedDisarm},
+        {[](Inputs& i) { i.link_connected = false; }, RcReason::RevokedDisconnect},
+        {[](Inputs& i) { i.link_frame_valid = false; }, RcReason::RevokedTimeout},
+        {[](Inputs& i) { i.link_frame_age_ms = hoplink::RC_REVOKE_MS + 1; }, RcReason::RevokedTimeout},
+    };
+    for (const auto& c : cases) {
+        Arbiter a = granted();
+        Inputs in = eligible();
+        in.all_disarmed = false;  // armed and driving under link control
+        in.idle = false;
+        c.mutate(in);
+        const Outputs out = a.update(in);
+        CHECK(a.source() == RcSource::Radio && out.changed && out.force_disarm && out.reset_edges);
+        CHECK(out.reason == c.reason);
+    }
+    // Stale but not yet revoked: the control task's 300 ms failsafe applies
+    // first; the source remains the link until RC_REVOKE_MS.
+    Arbiter a = granted();
+    Inputs in = eligible();
+    in.link_frame_age_ms = hoplink::RC_FRAME_TIMEOUT_MS + 50;
+    CHECK(!a.update(in).changed && a.source() == RcSource::Link);
+    // Repeated take while in control is idempotent and reported.
+    in = eligible();
+    in.take_request = true;
+    const Outputs again = a.update(in);
+    CHECK(!again.changed && again.report && again.reason == RcReason::Granted);
+    // Release with no link control is a reported no-op, never a disarm.
+    Arbiter radio;
+    in = eligible();
+    in.release_request = true;
+    const Outputs rel = radio.update(in);
+    CHECK(!rel.force_disarm && rel.report && rel.reason == RcReason::Released);
+}
+
+static void testRadioOverride() {
+    // Radio linked (switches LOW) at grant: any switch change revokes.
+    for (int which = 0; which < 2; ++which) {
+        Inputs in = eligible();
+        in.radio_link_up = true;
+        Arbiter a = granted(in);
+        CHECK(!a.update(in).changed);
+        if (which) in.radio_arms_sw = true; else in.radio_drive_sw = true;
+        const Outputs out = a.update(in);
+        CHECK(out.changed && out.force_disarm && out.reason == RcReason::RevokedRadioOverride);
+    }
+    // Radio links after the grant: first observation is a baseline, then changes revoke.
+    Arbiter a = granted();
+    Inputs in = eligible();
+    in.radio_link_up = true;
+    in.radio_drive_sw = true;   // operator already has a switch up when the link appears
+    CHECK(!a.update(in).changed && a.source() == RcSource::Link);
+    CHECK(!a.update(in).changed);
+    in.radio_drive_sw = false;  // flick it down -> take over
+    CHECK(a.update(in).reason == RcReason::RevokedRadioOverride && a.source() == RcSource::Radio);
+    // Radio dropping out and relinking with different values re-baselines.
+    Arbiter b = granted();
+    in = eligible();
+    in.radio_link_up = true;
+    CHECK(!b.update(in).changed);
+    in.radio_link_up = false;
+    in.radio_arms_sw = true;   // values while unlinked are ignored
+    CHECK(!b.update(in).changed);
+    in.radio_link_up = true;
+    CHECK(!b.update(in).changed && b.source() == RcSource::Link);
+    in.radio_arms_sw = false;
+    CHECK(b.update(in).reason == RcReason::RevokedRadioOverride);
+    // Revocation takes priority order: release beats override.
+    Arbiter c = granted();
+    in = eligible();
+    in.radio_link_up = true;
+    c.update(in);
+    in.radio_drive_sw = true;
+    in.release_request = true;
+    CHECK(c.update(in).reason == RcReason::Released);
+}
+
+static void testMailbox() {
+    VirtualRcMailbox m;
+    uint16_t ch[16];
+    uint32_t rx = 0;
+    CHECK(!m.read(ch, rx));
+    m.setSession(true, false);
+    CHECK(m.connected() && !m.authenticated());
+    m.setSession(true, true);
+    CHECK(m.authenticated());
+    uint16_t in[16];
+    for (int i = 0; i < 16; ++i) in[i] = static_cast<uint16_t>(hoplink::CRSF_MIN + i);
+    m.write(in, 1234);
+    CHECK(m.read(ch, rx) && rx == 1234 && ch[15] == hoplink::CRSF_MIN + 15 && m.frames() == 1);
+    m.requestTake();
+    CHECK(m.takeRequested() && !m.takeRequested());
+    m.requestRelease();
+    CHECK(m.releaseRequested() && !m.releaseRequested());
+    const uint32_t v = m.stateVersion();
+    m.publishState(RcSource::Link, RcReason::Granted);
+    CHECK(m.stateVersion() == v + 1 && m.source() == RcSource::Link && m.reason() == RcReason::Granted);
+    m.setSession(false, true);   // disconnect clears auth and frame validity
+    CHECK(!m.authenticated() && !m.read(ch, rx));
+    // Concurrent writer/reader: every successful read is internally consistent.
+    VirtualRcMailbox shared;
+    shared.setSession(true, true);
+    std::thread writer([&] {
+        uint16_t frame[16];
+        for (uint16_t n = 0; n < 20000; ++n) {
+            for (int i = 0; i < 16; ++i) frame[i] = static_cast<uint16_t>(hoplink::CRSF_MIN + (n % 1000));
+            shared.write(frame, n);
+        }
+    });
+    int consistent = 0;
+    for (int i = 0; i < 200000; ++i) {
+        uint16_t got[16];
+        uint32_t t = 0;
+        if (!shared.read(got, t)) continue;
+        for (int k = 1; k < 16; ++k) CHECK(got[k] == got[0]);
+        CHECK(got[0] == hoplink::CRSF_MIN + (t % 1000));
+        ++consistent;
+    }
+    writer.join();
+    CHECK(consistent > 0);
+    CHECK(normalize(hoplink::CRSF_MID) == 0.0f && normalize(hoplink::CRSF_MAX) == 1.0f && normalize(0) == -1.0f);
+}
+
+int main() {
+    testDenials();
+    testRevocations();
+    testRadioOverride();
+    testMailbox();
+    printf("rc_source tests passed\n");
+    return 0;
+}

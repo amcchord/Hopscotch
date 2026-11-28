@@ -107,6 +107,17 @@ public:
     }
     uint32_t getLogStartMs() const { return _log_start_ms; }
     uint32_t getLogEndMs() const { return _log_end_ms; }
+    // Control-task reads of the in-memory run (live link streaming).
+    int logCount() const { return _log_count; }
+    const BalanceSample* logSampleAt(int i) const {
+        return (_log_buf && i >= 0 && i < _log_count) ? &_log_buf[i] : nullptr;
+    }
+    uint16_t markerCount() const { return _marker_count; }
+    const char* getLogNote() const { return _log_note; }
+    // Copies the verified saved-run file (header + samples, exactly as stored)
+    // into dst. Same preconditions as dumpLog(); call only under the granted
+    // maintenance interlock. Returns bytes copied, or 0 if unavailable.
+    size_t copyRawLog(uint8_t* dst, size_t capacity);
 
     void printStatus();
 

@@ -11,6 +11,12 @@
 #include <esp_ota_ops.h>
 #include <esp_heap_caps.h>
 #include <algorithm>
+#include "balance_telemetry.h"
+#include "hoplink.h"
+
+#ifndef HOP_GIT_SHA
+#define HOP_GIT_SHA "unknown"
+#endif
 
 static_assert(ARDUINO_EVENT_RUNNING_CORE == 0, "Network events must not preempt balance");
 
@@ -49,13 +55,18 @@ void timingJson(JsonObject o, const LoopTiming& t) {
 }
 }
 
-void WebUI::begin(ExportCallback export_log, DisarmCallback disarm) {
-    _export = export_log; _disarm = disarm;
+void WebUI::begin(ExportCallback export_log, DisarmCallback disarm, RawExportCallback export_raw) {
+    _export = export_log; _disarm = disarm; _export_raw = export_raw;
     _snapshots = xQueueCreate(1, sizeof(NetworkSnapshot));
     _otaProgress = xQueueCreate(1, sizeof(OtaProgress));
     _mutex = xSemaphoreCreateMutex();
     if (!_snapshots || !_otaProgress || !_mutex) { Serial.println("[Network] Allocation failed; networking disabled"); return; }
     mbedtls_sha256_init(&_sha);
+    if (!HOPSCOTCH_ENABLE_WIFI) {
+        // Queues and the maintenance gate stay available to the Bluetooth link.
+        Serial.println("[Network] Wi-Fi disabled at build time (HOPSCOTCH_ENABLE_WIFI=0)");
+        return;
+    }
     if (xTaskCreatePinnedToCore([](void* p) { static_cast<WebUI*>(p)->run(); },
             "NetworkTask", 12288, this, 2, nullptr, 0) != pdPASS)
         Serial.println("[Network] Task creation failed; networking disabled");
@@ -119,13 +130,17 @@ void WebUI::setupRoutes() {
     _server.on("/api/info", HTTP_GET, [this](AsyncWebServerRequest* r) {
         JsonDocument d;
         d["firmware"] = "hopscotch-wifi-ota-1"; d["build"] = __DATE__ " " __TIME__;
+        d["git_sha"] = HOP_GIT_SHA;
+        d["link_protocol"] = hoplink::PROTOCOL_VERSION;
+        d["telemetry_schema"] = BALANCE_LOG_SCHEMA_VERSION;
+        d["boot_health"] = bootHealth.load();
         d["running_slot"] = _runningSlot;
         d["image_sha256"] = _imageSha;
         d["ota_capacity"] = _otaCapacity;
         d["flash_bytes"] = ESP.getFlashChipSize(); d["psram_bytes"] = ESP.getPsramSize();
         d["free_heap"] = ESP.getFreeHeap(); d["min_free_heap"] = ESP.getMinFreeHeap();
         d["free_psram"] = ESP.getFreePsram();
-        d["automatic_boot_rollback"] = false;
+        d["automatic_boot_rollback"] = true;  // crash/unhealthy before verification -> previous slot
         d["ota_transport_version"] = 2;
         d["wifi_ap_selection"] = "all_channels_strongest_signal";
         d["ota_metrics_version"] = 1;
@@ -182,6 +197,37 @@ void WebUI::setupRoutes() {
                 memcpy(buffer, data.get() + index, n); return n;
             });
         response->addHeader("Content-Disposition", "attachment; filename=balance.csv");
+        response->addHeader("Cache-Control", "no-store"); r->send(response);
+    });
+    // Raw saved-run file (BAL2 header + samples), byte-identical to the
+    // Bluetooth LogRead stream. Same interlock and PSRAM-copy model as /api/log.
+    _server.on("/api/log.bin", HTTP_GET, [this](AsyncWebServerRequest* r) {
+        if (!authorized(r)) return;
+        Guard guard(_mutex);
+        if (!_export_raw) { r->send(501, "application/json", "{\"error\":\"raw export unavailable\"}"); return; }
+        if (!_download.expired()) { r->send(429, "application/json", "{\"error\":\"download already active\"}"); return; }
+        if (!acquireMaintenance()) { r->send(409, "application/json", "{\"error\":\"disarm both groups and wait for log save\"}"); return; }
+        constexpr size_t capacity = sizeof(BalanceLogFileHeader) + BALANCE_LOG_MAX_SAMPLES * sizeof(BalanceSample);
+        auto data = std::shared_ptr<uint8_t>(static_cast<uint8_t*>(heap_caps_malloc(capacity, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)), free);
+        if (!data) { releaseMaintenance(); r->send(503, "text/plain", "Insufficient PSRAM"); return; }
+        r->client()->setRxTimeout(120);
+        r->client()->setAckTimeout(15000);
+        r->client()->setNoDelay(true);
+        const size_t size = _export_raw(data.get(), capacity);
+        releaseMaintenance();
+        if (!size) { r->send(404, "application/json", "{\"error\":\"no valid saved run\"}"); return; }
+        _download = data;
+        char crc[9];
+        snprintf(crc, sizeof(crc), "%08lx", static_cast<unsigned long>(hoplink::crc32(data.get(), size)));
+        auto* response = r->beginResponse("application/octet-stream", size,
+            [data, size](uint8_t* buffer, size_t maxLen, size_t index) -> size_t {
+                if (index >= size) return 0;
+                const auto n = std::min(maxLen, size - index);
+                memcpy(buffer, data.get() + index, n); return n;
+            });
+        response->addHeader("X-Log-CRC32", crc);
+        response->addHeader("X-Log-Size", String(static_cast<unsigned long>(size)));
+        response->addHeader("Content-Disposition", "attachment; filename=balance.bal");
         response->addHeader("Cache-Control", "no-store"); r->send(response);
     });
     _server.on("/api/ota", HTTP_POST,
@@ -320,6 +366,7 @@ void WebUI::refreshTelemetry() {
     d["age_ms"] = millis() - s.uptime_ms;
     d["drive_armed"] = s.drive_armed; d["arm_armed"] = s.arm_armed; d["arming"] = s.arming;
     d["link_up"] = s.link_up; d["rssi"] = s.rssi; d["lq"] = s.lq; d["rc_age_ms"] = s.rc_age_ms;
+    d["rc_source"] = s.rc_source ? "link" : "radio"; d["radio_link_up"] = s.radio_link_up;
     d["rearm_required"] = s.rearm_required; d["maintenance"] = maintenance.busy();
     d["maintenance_allowed"] = s.safe; d["saving_log"] = s.saving_log;
     d["calibration"] = s.calibration; d["test_mode"] = s.test; d["simulation"] = s.simulation;

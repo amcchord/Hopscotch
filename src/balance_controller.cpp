@@ -2410,6 +2410,41 @@ void BalanceController::dumpLog(Print* sink) {
     out.println("[Balance] --- End of log ---");
 }
 
+size_t BalanceController::copyRawLog(uint8_t* dst, size_t capacity) {
+    if (!dst || isActive() || _logging || _motors->isDriveArmed() || _motors->isArmArmed() || _motors->isArming()) return 0;
+    _last_log_flush_attempt_ms = 0;  // an explicit download requests an immediate retry
+    serviceLog();
+    if (_log_pending_flush) return 0;
+    File f = LittleFS.open(BALANCE_LOG_PATH, "r");
+    if (!f) return 0;
+    BalanceLogFileHeader header = {};
+    const size_t size = f.size();
+    if (f.read(reinterpret_cast<uint8_t*>(&header), sizeof(header)) != sizeof(header)
+        || header.magic != BALANCE_LOG_MAGIC
+        || !balance_log::supported(header.schema_version, header.sample_size)
+        || header.header_size != sizeof(BalanceLogFileHeader)
+        || header.sample_count > BALANCE_LOG_MAX_SAMPLES
+        || size != sizeof(header) + header.sample_count * header.sample_size
+        || size > capacity) {
+        f.close();
+        return 0;
+    }
+    memcpy(dst, &header, sizeof(header));
+    size_t copied = sizeof(header);
+    uint32_t last_yield_ms = millis();
+    while (copied < size) {
+        const size_t chunk = size - copied > 4096 ? 4096 : size - copied;
+        if (f.read(dst + copied, chunk) != static_cast<int>(chunk)) break;
+        copied += chunk;
+        // Let the network-core idle task run during a long disarmed copy.
+        if (millis() - last_yield_ms >= 10) { delay(1); last_yield_ms = millis(); }
+    }
+    f.close();
+    if (copied != size) return 0;
+    const uint32_t checksum = fnv1aUpdate(2166136261u, dst + sizeof(header), size - sizeof(header));
+    return checksum == header.checksum ? size : 0;
+}
+
 void BalanceController::clearLog() {
     if (isActive() || _logging || _log_flush_in_progress
         || _motors->isDriveArmed() || _motors->isArmArmed() || _motors->isArming()) {

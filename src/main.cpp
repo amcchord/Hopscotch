@@ -18,6 +18,10 @@
 #include "balance_math.h"
 #include "display.h"
 #include "web_server.h"
+#include "link_service.h"
+#include "rc_source.h"
+#include "boot_health.h"
+#include <esp_ota_ops.h>
 
 // ---------------------------------------------------------------------------
 // Global instances
@@ -32,6 +36,8 @@ static ArmController    armCtrl;
 static BalanceController balanceCtrl;
 static Display          display;
 static WebUI            webUI;
+static LinkService      linkService;
+static rc_source::Arbiter rcArbiter;
 static Madgwick         ahrsFilter;
 
 // Timing
@@ -224,6 +230,14 @@ static portMUX_TYPE        imuMux = portMUX_INITIALIZER_UNLOCKED;
 static volatile bool logDownloadActive = false;
 static std::atomic<bool> webDisarmPending{false};
 static bool rcRearmRequired = true; // Boot / OTA never arms from switches already high.
+// Active RC source (control task only). The link's virtual transmitter carries
+// the same CRSF channels; see rc_source.h and docs/LINK_PROTOCOL.md.
+static bool rcUseLink = false;
+static uint16_t rcLinkCh[16] = {};
+static uint32_t rcLinkAgeMs = UINT32_MAX;
+static bool linkRevokeOnDisarm = false;   // a disarm this tick also revokes link control
+static std::atomic<bool> linkDisarmPending{false};
+static bool savedLogAtBoot = false;
 static LoopTiming networkControlTiming;
 static LoopTiming networkBalanceTiming;
 static QueueHandle_t networkBalanceStats = nullptr;
@@ -659,6 +673,7 @@ static void processSerialCommand(const char* cmd) {
         Serial.println("[Sim] Disarming drive motors...");
         if (balanceCtrl.isActive()) balanceCtrl.hardAbort("serial disarm");
         rcRearmRequired = true;
+        linkRevokeOnDisarm = true;
         motorMgr.cancelArming();
         driveCtrl.emergencyStop();
         motorMgr.disarmDriveMotors();
@@ -672,6 +687,7 @@ static void processSerialCommand(const char* cmd) {
         Serial.println("[Sim] Disarming arm motors...");
         if (balanceCtrl.isActive()) balanceCtrl.hardAbort("serial arms disarm");
         rcRearmRequired = true;
+        linkRevokeOnDisarm = true;
         motorMgr.cancelArming();
         armCtrl.holdPosition();
         motorMgr.disarmArmMotors();
@@ -882,17 +898,104 @@ static void onDisarmRequested() {
     webDisarmPending = true;
 }
 
-static void serviceWebDisarm() {
-    if (!webDisarmPending.exchange(false)) return;
+static bool isSwitchActive(float norm_value);
+
+static void onLinkDisarmRequested() {
+    // Link task (core 0): enqueue intent only, exactly like the web path.
+    linkDisarmPending = true;
+}
+
+static void emergencyDisarm(const char* reason) {
     rcRearmRequired = true;
-    Serial.println("[Main] Emergency disarm requested via web");
+    linkRevokeOnDisarm = true;
     if (balanceCtrl.isActive()) {
-        balanceCtrl.hardAbort("web disarm");
+        balanceCtrl.hardAbort(reason);
     }
     motorMgr.cancelArming();
     driveCtrl.emergencyStop();
     armCtrl.holdPosition();
     motorMgr.disarmAll();
+}
+
+static void serviceWebDisarm() {
+    if (webDisarmPending.exchange(false)) {
+        Serial.println("[Main] Emergency disarm requested via web");
+        emergencyDisarm("web disarm");
+    }
+    if (linkDisarmPending.exchange(false)) {
+        Serial.println("[Main] Emergency disarm requested via Bluetooth link");
+        emergencyDisarm("link disarm");
+    }
+}
+
+static const char* rcRevokeText(hoplink::RcReason reason) {
+    switch (reason) {
+    case hoplink::RcReason::Released: return "link released";
+    case hoplink::RcReason::RevokedDisarm: return "link disarm";
+    case hoplink::RcReason::RevokedDisconnect: return "link disconnect";
+    case hoplink::RcReason::RevokedTimeout: return "link RC timeout";
+    case hoplink::RcReason::RevokedRadioOverride: return "radio override";
+    default: return "link revoked";
+    }
+}
+
+static float linkChannelNormalized(int ch) {
+    return (ch >= 0 && ch < 16) ? rc_source::normalize(rcLinkCh[ch]) : 0.0f;
+}
+
+// Runs the RC source arbiter once per 50 Hz control tick, before any channel
+// is read. Revocation runs the full emergency-disarm path on this task.
+static void updateRcSource(uint32_t now) {
+    auto& mailbox = linkService.mailbox();
+    uint32_t linkRx = 0;
+    const bool linkHave = mailbox.read(rcLinkCh, linkRx);
+    rcLinkAgeMs = linkHave ? now - linkRx : UINT32_MAX;
+    const Settings& cs = settingsMgr.settings;
+    bool anyEnabled = false;
+    for (int i = 0; i < NUM_MOTORS; ++i) anyEnabled |= motorMgr.getMotor(i).enabled;
+    rc_source::Inputs in;
+    in.now_ms = now;
+    in.radio_link_up = crsfRx.isLinkUp();
+    in.radio_drive_sw = isSwitchActive(crsfRx.getChannelNormalized(cs.channel_map.arm_disarm_drive));
+    in.radio_arms_sw = isSwitchActive(crsfRx.getChannelNormalized(cs.channel_map.arm_disarm_arms));
+    in.all_disarmed = !motorMgr.isDriveArmed() && !motorMgr.isArmArmed() && !motorMgr.isArming() && !anyEnabled;
+    in.idle = !balanceCtrl.isActive() && !balanceCtrl.isLogPendingFlush() && !webUI.maintenance.busy()
+           && !armCtrl.isInCalMode() && !testModeActive && !simEnabled && !logDownloadActive;
+    in.link_connected = mailbox.connected();
+    in.link_authenticated = mailbox.authenticated();
+    in.link_frame_valid = linkHave;
+    in.link_frame_age_ms = rcLinkAgeMs;
+    in.link_drive_sw = linkHave && isSwitchActive(linkChannelNormalized(cs.channel_map.arm_disarm_drive));
+    in.link_arms_sw = linkHave && isSwitchActive(linkChannelNormalized(cs.channel_map.arm_disarm_arms));
+    in.take_request = mailbox.takeRequested();
+    in.release_request = mailbox.releaseRequested();
+    in.disarm_request = linkRevokeOnDisarm;
+    linkRevokeOnDisarm = false;
+    const auto rc = rcArbiter.update(in);
+    if (rc.report) mailbox.publishState(rc.source, rc.reason);
+    if (rc.force_disarm) emergencyDisarm(rcRevokeText(rc.reason));
+    linkRevokeOnDisarm = false;  // the revoke itself is complete
+    if (rc.reset_edges) {
+        rcRearmRequired = true;
+        waitingForDoubleTap = false;
+        prevCalTrigger = prevMoveTrigger = true;
+        calHoldStart = 0;
+        calHoldFired = false;
+    }
+    rcUseLink = rcArbiter.source() == hoplink::RcSource::Link;
+    if (rc.changed)
+        Serial.printf("[Main] t=%lu RC source -> %s (reason %u)\n", now, rcUseLink ? "LINK" : "RADIO",
+                      static_cast<unsigned>(rc.reason));
+}
+
+static bool rcActiveLinkUp() {
+    return rcUseLink ? rcLinkAgeMs <= hoplink::RC_FRAME_TIMEOUT_MS : crsfRx.isLinkUp();
+}
+static uint32_t rcActiveAgeMs() {
+    return rcUseLink ? rcLinkAgeMs : crsfRx.timeSinceLastFrame();
+}
+static float rcNormalized(int ch) {
+    return rcUseLink ? linkChannelNormalized(ch) : crsfRx.getChannelNormalized(ch);
 }
 
 // ---------------------------------------------------------------------------
@@ -1036,7 +1139,26 @@ void setup() {
     // Networking owns all HTTP/JSON/OTA work on core 0. Credentials are local
     // build configuration; no settings migration or filesystem image upload.
     networkBalanceStats = xQueueCreate(1, sizeof(LoopTiming));
-    webUI.begin([](Print* out) { balanceCtrl.dumpLog(out); }, onDisarmRequested);
+    savedLogAtBoot = balanceCtrl.hasLog();  // one boot-time flash check; never from the control loop
+    webUI.begin([](Print* out) { balanceCtrl.dumpLog(out); }, onDisarmRequested,
+                [](uint8_t* dst, size_t capacity) { return balanceCtrl.copyRawLog(dst, capacity); });
+
+    // Bluetooth LE link (core 0). Shares the control-owned maintenance gate
+    // with Wi-Fi, so log copies and firmware updates are mutually exclusive.
+    LinkService::Hooks linkHooks;
+    linkHooks.gate = &webUI.maintenance;
+    linkHooks.copyRawLog = [](uint8_t* dst, size_t capacity) { return balanceCtrl.copyRawLog(dst, capacity); };
+    linkHooks.disarm = onLinkDisarmRequested;
+    {
+        const ChannelMap& cm = settingsMgr.settings.channel_map;
+        const uint8_t map[hoplink::CHANNEL_SLOTS] = {
+            cm.steering, cm.throttle, cm.arm_disarm_drive, cm.arm_disarm_arms, cm.arm_trigger_exec,
+            cm.arm_trigger_home, cm.arm_select_var, CH_ARM_SPEED, CH_ARM_NUDGE, CH_FAST_TIP_UP,
+            DEFAULT_CH_THROTTLE, DEFAULT_CH_STEERING};
+        memcpy(linkHooks.channel_map, map, sizeof(map));
+    }
+    linkHooks.wifi_enabled = HOPSCOTCH_ENABLE_WIFI != 0;
+    linkService.begin(linkHooks);
 
     Serial.println("[Main] Initialization complete, entering control loop");
     Serial.printf("[Main] Control loop: %d Hz, Display: 25 fps, WS: 10 Hz\n", CONTROL_LOOP_HZ);
@@ -1174,14 +1296,52 @@ static bool maintenanceAllowed() {
         armCtrl.isInCalMode(), testModeActive, simEnabled, logDownloadActive, anyEnabled}.allowed();
 }
 
+// Control task: forwards each new in-memory run sample (the exact saved-log
+// record) and run lifecycle events to the Bluetooth link. Bounded, non-blocking.
+static void publishLinkTelemetry() {
+    static uint32_t runStart = 0, runId = 0;
+    static int nextSample = 0;
+    static uint16_t lastMarker = 0;
+    static bool wasLogging = false, wasPending = false;
+    const bool logging = balanceCtrl.isLogging();
+    if (logging && (!wasLogging || balanceCtrl.getLogStartMs() != runStart)) {
+        runStart = balanceCtrl.getLogStartMs();
+        nextSample = 0; lastMarker = 0; ++runId;
+        linkService.pushRunEvent(hoplink::RunEventKind::Started, runId, 0, balanceCtrl.getLogNote());
+    }
+    if (logging) {
+        for (int budget = 0; budget < 4 && nextSample < balanceCtrl.logCount(); ++budget, ++nextSample) {
+            const BalanceSample* sample = balanceCtrl.logSampleAt(nextSample);
+            if (sample) linkService.pushLiveSample(static_cast<uint16_t>(nextSample), *sample);
+        }
+        if (balanceCtrl.markerCount() != lastMarker) {
+            lastMarker = balanceCtrl.markerCount();
+            linkService.pushRunEvent(hoplink::RunEventKind::Marker, runId, lastMarker, "");
+        }
+    } else if (wasLogging) {
+        linkService.pushRunEvent(hoplink::RunEventKind::Ended, runId, lastMarker, balanceCtrl.getLogEndReason());
+    }
+    const bool pending = balanceCtrl.isLogPendingFlush();
+    if (wasPending && !pending && !logging) {
+        savedLogAtBoot = true;
+        linkService.pushRunEvent(hoplink::RunEventKind::LogSaved, runId, lastMarker, "saved");
+    }
+    wasLogging = logging;
+    wasPending = pending;
+}
+
 static void publishNetworkSnapshot(uint32_t now) {
     NetworkSnapshot s;
     static uint32_t sequence = 0;
     s.sequence = ++sequence; s.uptime_ms = now;
     s.drive_armed = motorMgr.isDriveArmed(); s.arm_armed = motorMgr.isArmArmed();
-    s.arming = motorMgr.isArming(); s.link_up = crsfRx.isLinkUp();
+    s.arming = motorMgr.isArming(); s.link_up = rcActiveLinkUp();
+    s.radio_link_up = crsfRx.isLinkUp(); s.rc_source = rcUseLink ? 1 : 0;
     s.rssi = crsfRx.getRssi(); s.lq = crsfRx.getLinkQuality();
-    s.rc_age_ms = crsfRx.timeSinceLastFrame();
+    s.rc_age_ms = rcActiveAgeMs();
+    s.balance_state_id = static_cast<uint8_t>(balanceCtrl.getState());
+    s.log_samples = static_cast<uint16_t>(balanceCtrl.logCount());
+    s.log_available = savedLogAtBoot || balanceCtrl.logCount() > 0;
     s.rearm_required = rcRearmRequired; s.balance_active = balanceCtrl.isActive();
     s.saving_log = balanceCtrl.isLogPendingFlush(); s.maintenance = webUI.maintenance.busy();
     s.safe = maintenanceAllowed();
@@ -1194,7 +1354,7 @@ static void publishNetworkSnapshot(uint32_t now) {
     strlcpy(s.start_status, balanceCtrl.getStartStatus(), sizeof(s.start_status));
     s.voltage = motorMgr.getBusVoltage(); s.current = motorMgr.getTotalCurrent();
     s.voltage_fresh = motorMgr.busVoltageFresh(now); s.current_fresh = motorMgr.motorCurrentFresh(now);
-    for (int i=0; i<16; ++i) s.channels[i] = crsfRx.getChannel(i);
+    for (int i=0; i<16; ++i) s.channels[i] = rcUseLink ? rcLinkCh[i] : crsfRx.getChannel(i);
     for (int i=0; i<NUM_MOTORS; ++i) {
         const auto& m = motorMgr.getMotor(i); auto& out = s.motors[i];
         out.id = m.can_id; out.pos = m.position; out.vel = m.velocity;
@@ -1206,6 +1366,7 @@ static void publishNetworkSnapshot(uint32_t now) {
     if (networkBalanceStats) xQueuePeek(networkBalanceStats, &s.balance_timing, 0);
     s.control_timing = networkControlTiming;
     webUI.publish(s);
+    linkService.publish(s);
 }
 
 static void controlTick() {
@@ -1298,6 +1459,8 @@ static void controlTick() {
         uint32_t prof_crsf = micros();
         crsfRx.update();
         profRecord(PROF_CRSF, prof_crsf);
+        updateRcSource(now);
+        const bool rcUp = rcActiveLinkUp();
 
         // 2. Scan for motors and process feedback (skip during test mode
         //    so the test's readParamSync can use the CAN bus exclusively)
@@ -1319,14 +1482,14 @@ static void controlTick() {
         const Settings& s = settingsMgr.settings;
         float deadband_norm = static_cast<float>(s.deadband) / static_cast<float>(CRSF_CHANNEL_MAX - CRSF_CHANNEL_MID);
 
-        float throttle_raw = crsfRx.getChannelNormalized(s.channel_map.throttle);
-        float steering_raw = crsfRx.getChannelNormalized(s.channel_map.steering);
-        float drive_arm_sw = crsfRx.getChannelNormalized(s.channel_map.arm_disarm_drive);
-        float arm_arm_sw   = crsfRx.getChannelNormalized(s.channel_map.arm_disarm_arms);
+        float throttle_raw = rcNormalized(s.channel_map.throttle);
+        float steering_raw = rcNormalized(s.channel_map.steering);
+        float drive_arm_sw = rcNormalized(s.channel_map.arm_disarm_drive);
+        float arm_arm_sw   = rcNormalized(s.channel_map.arm_disarm_arms);
 
-        float arm_move_raw    = crsfRx.getChannelNormalized(s.channel_map.arm_trigger_home);
-        float arm_speed_raw   = crsfRx.getChannelNormalized(CH_ARM_SPEED);
-        float arm_nudge_raw   = crsfRx.getChannelNormalized(CH_ARM_NUDGE);
+        float arm_move_raw    = rcNormalized(s.channel_map.arm_trigger_home);
+        float arm_speed_raw   = rcNormalized(CH_ARM_SPEED);
+        float arm_nudge_raw   = rcNormalized(CH_ARM_NUDGE);
 
         float throttle = applyDeadband(throttle_raw, deadband_norm);
         float steering = applyDeadband(steering_raw, deadband_norm);
@@ -1347,7 +1510,7 @@ static void controlTick() {
         }
 
         // Ch11: always read for cal mode entry (3s hold) and cal step advance (short press)
-        float arm_cal_raw = crsfRx.getChannelNormalized(s.channel_map.arm_trigger_exec);
+        float arm_cal_raw = rcNormalized(s.channel_map.arm_trigger_exec);
         bool calNow = isSwitchActive(arm_cal_raw);
         bool calEdge = calNow && !prevCalTrigger;
         if (!simEnabled) {
@@ -1375,7 +1538,7 @@ static void controlTick() {
         }
 
         // --- Balance controller: state machine at 50Hz (PD runs at 200Hz on Core 0) ---
-        float ch7_raw = crsfRx.getChannelNormalized(s.channel_map.arm_select_var);
+        float ch7_raw = rcNormalized(s.channel_map.arm_select_var);
         bool ch7Active = isSwitchActive(ch7_raw);
 
         // Use complementary filter output from the fast balance task
@@ -1412,27 +1575,32 @@ static void controlTick() {
         if (ch7Active && balanceCtrl.isActive() && moveEdge) {
             balanceCtrl.markEvent();
         }
+        // Link Marker/Note requests (same effect as `bal mark` / `bal note`).
+        if (linkService.takeMarkerRequest() && balanceCtrl.isActive()) balanceCtrl.markEvent();
+        char linkNote[64];
+        if (linkService.takeNote(linkNote, sizeof(linkNote))) balanceCtrl.setLogNote(linkNote);
         uint32_t prof_bal = micros();
         // Explicit CH1/CH2 standing-drive mapping; never accept serial simulation
         // as pilot input. Link freshness is stricter than the global failsafe.
-        const bool pilotValid = !simEnabled && crsfRx.isLinkUp()
-            && crsfRx.timeSinceLastFrame() <= BALANCE_PILOT_RC_FRESH_MS
+        const bool pilotValid = !simEnabled && rcUp
+            && rcActiveAgeMs() <= BALANCE_PILOT_RC_FRESH_MS
             && isSwitchActive(drive_arm_sw) && isSwitchActive(arm_arm_sw);
         // A fresh CH11 edge while balancing requests a supported stand-down.
         // Idle keeps the existing single/double-tap stand-up behavior.
         const bool lowerEdge = calEdge && pilotValid && ch7Active
             && balanceCtrl.getState() == BalanceState::Balancing;
         balanceCtrl.update(rollDeg, rollRateDps, ch7Active, balanceWantsEdge || lowerEdge, dt,
-                           crsfRx.getChannelNormalized(DEFAULT_CH_THROTTLE),
-                           crsfRx.getChannelNormalized(DEFAULT_CH_STEERING), pilotValid,
-                           balance_math::fastTipSelected(crsfRx.getChannelNormalized(CH_FAST_TIP_UP)));
+                           rcNormalized(DEFAULT_CH_THROTTLE),
+                           rcNormalized(DEFAULT_CH_STEERING), pilotValid,
+                           balance_math::fastTipSelected(rcNormalized(CH_FAST_TIP_UP)));
         profRecord(PROF_BAL, prof_bal);
+        publishLinkTelemetry();
 
         bool balanceDriving = balanceCtrl.isControllingDrive();
         bool balanceActive  = balanceCtrl.isActive();
         const bool groundDriveAllowed = groundDriveGate.update(
             balanceActive, waitingForDoubleTap || balanceWantsEdge,
-            simEnabled || crsfRx.isLinkUp(), throttle, steering);
+            simEnabled || rcUp, throttle, steering);
 
         // If balance just released drive control, re-sync drive controller
         if (prevBalanceWasActive && !balanceDriving) {
@@ -1459,7 +1627,7 @@ static void controlTick() {
         bool driveSwNow = isSwitchActive(drive_arm_sw);
         bool armSwNow   = isSwitchActive(arm_arm_sw);
 
-        if (crsfRx.isLinkUp() && !simEnabled) {
+        if (rcUp && !simEnabled) {
             if (!driveSwNow && !armSwNow) rcRearmRequired = false;
             // Drive: level-based arm
             if (driveSwNow && !rcRearmRequired && !balanceCtrl.isLogPendingFlush()) {
@@ -1510,9 +1678,9 @@ static void controlTick() {
         }
 
         // 5. Signal loss failsafe (skip in sim mode -- sim provides its own input)
-        if (!simEnabled && !crsfRx.isLinkUp()) {
+        if (!simEnabled && !rcUp) {
             if (balanceCtrl.isActive()) {
-                balanceCtrl.hardAbort("CRSF link loss");
+                balanceCtrl.hardAbort(rcUseLink ? "link RC loss" : "CRSF link loss");
             }
             if (motorMgr.isDriveArmed()) {
                 driveCtrl.emergencyStop();
@@ -1654,9 +1822,60 @@ static void sentinelTaskFunc(void* param) {
 // Main loop (loopTask, core 1, priority 1): everything that is allowed to be
 // late. Display and the periodic debug burst. Networking runs on core 0.
 // ---------------------------------------------------------------------------
+// New OTA images stay "pending verify" until serviceBootHealth() marks them
+// valid (see boot_health.h). Arduino otherwise marks every image valid at boot.
+extern "C" bool verifyRollbackLater() { return true; }
+
+static void serviceBootHealth(uint32_t now) {
+    static bool initialized = false;
+    static boot_health::Monitor* monitor = nullptr;
+    static uint32_t lastCheck = 0;
+    if (!initialized) {
+        initialized = true;
+        esp_ota_img_states_t state;
+        const esp_partition_t* running = esp_ota_get_running_partition();
+        const bool pending = running && esp_ota_get_state_partition(running, &state) == ESP_OK
+                          && state == ESP_OTA_IMG_PENDING_VERIFY;
+        static boot_health::Monitor instance(pending);
+        monitor = &instance;
+        webUI.bootHealth.store(boot_health::Monitor::name(monitor->state()));
+        if (pending) Serial.println("[Boot] New image pending verification; rollback armed");
+    }
+    if (now - lastCheck < boot_health::CHECK_PERIOD_MS) return;
+    lastCheck = now;
+    boot_health::Inputs in;
+    in.uptime_ms = now;
+    in.control_ticks = controlTickCount;
+    in.comms_ok = linkService.started() || webUI.connected();
+    in.disarmed = !motorMgr.isDriveArmed() && !motorMgr.isArmArmed() && !motorMgr.isArming() && !balanceCtrl.isActive();
+    const auto action = monitor->update(in);
+    if (action == boot_health::Action::None) return;
+    // otadata is a flash write: only under the control-owned disarmed interlock.
+    if (!webUI.maintenance.request()) return;
+    const uint32_t start = millis();
+    while (webUI.maintenance.pending() && millis() - start < 300) delay(1);
+    bool ok = false;
+    if (webUI.maintenance.granted()) {
+        if (action == boot_health::Action::MarkValid) {
+            ok = esp_ota_mark_app_valid_cancel_rollback() == ESP_OK;
+            Serial.printf("[Boot] Image health verified; marked valid=%d\n", ok ? 1 : 0);
+        } else {
+            Serial.println("[Boot] Image unhealthy (no control ticks or no Bluetooth/Wi-Fi); rolling back");
+            Serial.flush();
+            esp_ota_mark_app_invalid_rollback_and_reboot();  // returns only on failure
+        }
+    }
+    webUI.maintenance.release();
+    monitor->completed(action, ok);
+    webUI.bootHealth.store(boot_health::Monitor::name(monitor->state()));
+}
+
 void loop() {
     uint32_t now = millis();
-    const auto ota = webUI.otaProgress();
+    serviceBootHealth(now);
+    auto ota = webUI.otaProgress();
+    const auto linkOta = linkService.otaProgress();
+    if (linkOta.visible(now)) ota = linkOta;
     if (ota.visible(now) && (ota.active() || (!motorMgr.isDriveArmed() && !motorMgr.isArmArmed()))) {
         // OTA owns the whole screen. This never takes the network mutex, which
         // can be held across a flash erase/write; no normal UI or log I/O runs.

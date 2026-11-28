@@ -8,14 +8,22 @@
 #include "ota_progress.h"
 #include "ota_metrics.h"
 
+// Build with -DHOPSCOTCH_ENABLE_WIFI=0 for a Bluetooth-only robot: no Wi-Fi
+// association, scans or recovery AP (and no association interlock at boot).
+#ifndef HOPSCOTCH_ENABLE_WIFI
+#define HOPSCOTCH_ENABLE_WIFI 1
+#endif
+
 class WebUI {
 public:
     using ExportCallback = void(*)(Print*);
     using DisarmCallback = void(*)();
-    void begin(ExportCallback export_log, DisarmCallback disarm);
+    using RawExportCallback = size_t(*)(uint8_t* dst, size_t capacity);
+    void begin(ExportCallback export_log, DisarmCallback disarm, RawExportCallback export_raw = nullptr);
     // Control task: bounded value copy, no allocation, formatting, I/O or waits.
     void publish(const NetworkSnapshot& snapshot);
     MaintenanceGate maintenance;
+    std::atomic<const char*> bootHealth{"unknown"};   // boot_health state name (static literal)
     bool connected() const { return _connected.load(); }
     void copyIp(char* out, size_t size);
     OtaProgress otaProgress() const;
@@ -28,6 +36,7 @@ private:
     OtaMetrics _ota_metrics;
     SemaphoreHandle_t _mutex = nullptr;
     ExportCallback _export = nullptr;
+    RawExportCallback _export_raw = nullptr;
     DisarmCallback _disarm = nullptr;
     std::atomic<bool> _connected{false};
     String _json = "{}", _ip = "0.0.0.0";
