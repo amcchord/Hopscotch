@@ -13,9 +13,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Host tools pin Python 3.14-era wheels; PlatformIO 6.1.19 with
+      # espressif32 6.7.0 requires Python 3.10-3.13. The last entry is `python`.
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.14"
+          python-version: |
+            3.13
+            3.14
 
       - name: Host tools
         run: |
@@ -23,7 +27,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang lua5.4 nodejs
           python -m venv .venv
           .venv/bin/python -m pip install -r requirements-dev.txt
-          python -m venv .venv-pio
+          python3.13 -m venv .venv-pio
           .venv-pio/bin/python -m pip install platformio==6.1.19
 
       - name: Cache PlatformIO packages

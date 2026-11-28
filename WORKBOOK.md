@@ -31,6 +31,7 @@ evidence, not a branch name, an emulator or a simulator result.
 ```sh
 ./hop --help                     # front door: link, wifi, telemetry, build, ota, emulator
 ./scripts/check_project.sh       # complete offline checks + both pinned firmware builds
+./scripts/ci_local.sh            # same checks from a fresh clone of HEAD (local CI)
 ./scripts/build.sh               # robot build only; never uploads
 ./scripts/build_controller.sh    # Core2 bridge build only
 ./hop emulator                   # virtual robot + bridge for trying host tools

@@ -8,9 +8,9 @@ checkout needs Python 3, a C++17-capable `clang++`, Node.js and Lua/luac. Create
 local environments without copying dependencies or credentials from a worktree:
 
 ```sh
-python3 -m venv .venv
+python3.14 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
-python3 -m venv .venv-pio
+python3.13 -m venv .venv-pio      # PlatformIO 6.1.19 needs Python 3.10-3.13
 .venv-pio/bin/python -m pip install platformio==6.1.19
 ```
 
@@ -35,8 +35,15 @@ Run `./scripts/check_project.sh` from a clean source checkout for integration:
 - dashboard syntax and eight SHA-256 vectors;
 - actual OTA methods and pinned TCP polling in the host transport harness.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the same script on every push
-with the example network header; it never contacts a device.
+**CI on this machine:** `./scripts/ci_local.sh [ref]` clones the committed ref
+into ignored `output/ci/`, builds CI-owned Python environments (3.14 for host
+tools, 3.13 for PlatformIO; reused while unchanged), uses the example network
+header and runs `check_project.sh`. It proves a fresh checkout passes without
+uncommitted work, local secrets or the root environments; about 90 s warm.
+Run it before pushing integration work and record the result in the journal.
+GitHub Actions (`.github/workflows/ci.yml`) runs the same script on every push;
+neither contacts a device. PlatformIO in a shared `~/.platformio` touched by a
+newer PlatformIO rejected Python 3.14 here, hence the 3.13 pin.
 
 Try host-tool changes against the emulator before any robot:
 `./hop emulator`, then `HOPSCOTCH_API_TOKEN=test-token ./hop link status --port socket://127.0.0.1:PORT`.
