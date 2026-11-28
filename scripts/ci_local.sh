@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Clean-room CI on this machine. Clones a committed ref of this repository into
 # output/ci/ (ignored), uses CI-owned Python environments and the EXAMPLE
-# network header, then runs ./scripts/check_project.sh. It mirrors
-# .github/workflows/ci.yml and proves a fresh checkout builds and passes —
-# uncommitted work, local secrets and the root .venv/.venv-pio are never used.
+# network header, then runs ./scripts/check_project.sh. This is the project's
+# CI (there is no hosted CI): run it before every push to main. It proves a
+# fresh checkout builds and passes — uncommitted work, local secrets and the
+# root .venv/.venv-pio are never used.
 # No robot, bridge or network device is contacted.
 #
 #   ./scripts/ci_local.sh            # test HEAD

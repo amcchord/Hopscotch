@@ -34,7 +34,9 @@ example header) then found a timing-dependent failure: `RobotLink.ota()` sent
 a Hello mid-session, which revokes agent control and disarms. Fixed in
 `942cb53`; ci_local passed on it and again on the following journal commit (≈80 s each). It also showed that
 PlatformIO in the shared `~/.platformio` rejects Python 3.14, so PlatformIO
-environments use 3.13. GitHub Actions passed on `8cecb5e`.
+environments use 3.13. GitHub Actions passed on `8cecb5e`. The hosted
+workflow was then removed at Austin's request: CI is local only, and
+`scripts/ci_local.sh` must pass before any push to `main`.
 Not verified: anything on hardware (BLE throughput, coexistence, heap,
 bootloader rollback, Core2 UI). No robot, Core2, handset, settings, firmware
 deployment or motion operations occurred. Next: authorized hardware bring-up

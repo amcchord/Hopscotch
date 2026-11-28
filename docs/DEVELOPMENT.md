@@ -35,14 +35,13 @@ Run `./scripts/check_project.sh` from a clean source checkout for integration:
 - dashboard syntax and eight SHA-256 vectors;
 - actual OTA methods and pinned TCP polling in the host transport harness.
 
-**CI on this machine:** `./scripts/ci_local.sh [ref]` clones the committed ref
+**CI runs on this machine only** (there is no hosted CI): `./scripts/ci_local.sh [ref]` clones the committed ref
 into ignored `output/ci/`, builds CI-owned Python environments (3.14 for host
 tools, 3.13 for PlatformIO; reused while unchanged), uses the example network
 header and runs `check_project.sh`. It proves a fresh checkout passes without
 uncommitted work, local secrets or the root environments; about 90 s warm.
-Run it before pushing integration work and record the result in the journal.
-GitHub Actions (`.github/workflows/ci.yml`) runs the same script on every push;
-neither contacts a device. PlatformIO in a shared `~/.platformio` touched by a
+Run it before every push to `main` and record the result in the journal; it
+never contacts a device. PlatformIO in a shared `~/.platformio` touched by a
 newer PlatformIO rejected Python 3.14 here, hence the 3.13 pin.
 
 Try host-tool changes against the emulator before any robot:

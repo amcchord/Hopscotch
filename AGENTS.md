@@ -30,7 +30,8 @@ of what is installed.
 - Use `codex/<task>` branches; any concurrent checkout belongs under `worktrees/`.
   After integration, preserve unique private files and remove the clean worktree.
 - Use focused checks while developing. Run `./scripts/check_project.sh` once
-  after integration and scope freeze; it performs host tests and a firmware build.
+  after integration and scope freeze; it performs host tests and both firmware
+  builds. CI is local only: `./scripts/ci_local.sh` must pass before any push to `main`.
   Test output belongs in ignored `output/`, with a concise result in the journal.
 - Keep pinned PlatformIO dependencies and control/network isolation intact.
   Do not refactor timing-sensitive motion code as incidental housekeeping.
