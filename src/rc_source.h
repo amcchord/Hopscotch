@@ -39,18 +39,25 @@ public:
         if (!connected) _valid.store(false);
     }
 
-    // Control task. Returns false if no frame has ever been received.
-    bool read(uint16_t channels[16], uint32_t& rx_ms) const {
-        if (!_valid.load(std::memory_order_acquire)) return false;
-        for (int attempt = 0; attempt < 8; ++attempt) {
+    enum class Read : uint8_t { NoFrame, Ok, Busy };
+    // Control task. Busy means the writer was mid-update (for example
+    // preempted on core 0): keep using the previous frame, whose age keeps
+    // growing, rather than treating contention as link loss.
+    Read read(uint16_t channels[16], uint32_t& rx_ms) const {
+        if (!_valid.load(std::memory_order_acquire)) return Read::NoFrame;
+        for (int attempt = 0; attempt < 3; ++attempt) {
             const uint32_t before = _seq.load(std::memory_order_acquire);
             if (before & 1u) continue;
-            memcpy(channels, _channels, sizeof(_channels));
-            rx_ms = _rx_ms;
+            uint16_t copy[16];
+            memcpy(copy, _channels, sizeof(copy));
+            const uint32_t rx = _rx_ms;
             std::atomic_thread_fence(std::memory_order_acquire);
-            if (_seq.load(std::memory_order_relaxed) == before) return true;
+            if (_seq.load(std::memory_order_relaxed) != before) continue;
+            memcpy(channels, copy, sizeof(copy));
+            rx_ms = rx;
+            return Read::Ok;
         }
-        return false;  // writer kept racing; treat as no fresh frame this tick
+        return Read::Busy;
     }
     bool takeRequested() { return _take.exchange(false); }
     bool releaseRequested() { return _release.exchange(false); }
@@ -165,6 +172,12 @@ private:
     RcReason _reason = RcReason::None;
     bool _baseline_valid = false, _baseline_drive = false, _baseline_arms = false;
 };
+
+// Age of a frame received at rx_ms, measured at now_ms. The link task may
+// stamp a frame after the control task sampled its clock; never underflow.
+inline uint32_t frameAge(uint32_t now_ms, uint32_t rx_ms) {
+    return static_cast<int32_t>(now_ms - rx_ms) > 0 ? now_ms - rx_ms : 0;
+}
 
 inline float normalize(uint16_t raw) {
     const float v = (static_cast<float>(raw) - hoplink::CRSF_MID) / static_cast<float>(hoplink::CRSF_MAX - hoplink::CRSF_MID);

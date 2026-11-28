@@ -947,9 +947,17 @@ static float linkChannelNormalized(int ch) {
 // is read. Revocation runs the full emergency-disarm path on this task.
 static void updateRcSource(uint32_t now) {
     auto& mailbox = linkService.mailbox();
-    uint32_t linkRx = 0;
-    const bool linkHave = mailbox.read(rcLinkCh, linkRx);
-    rcLinkAgeMs = linkHave ? now - linkRx : UINT32_MAX;
+    static bool linkHave = false;
+    static uint32_t linkRx = 0;
+    uint16_t fresh[16];
+    uint32_t rx = 0;
+    switch (mailbox.read(fresh, rx)) {
+    case rc_source::VirtualRcMailbox::Read::Ok:
+        memcpy(rcLinkCh, fresh, sizeof(rcLinkCh)); linkRx = rx; linkHave = true; break;
+    case rc_source::VirtualRcMailbox::Read::NoFrame: linkHave = false; break;
+    case rc_source::VirtualRcMailbox::Read::Busy: break;   // keep the previous frame; it keeps ageing
+    }
+    rcLinkAgeMs = linkHave ? rc_source::frameAge(millis(), linkRx) : UINT32_MAX;
     const Settings& cs = settingsMgr.settings;
     bool anyEnabled = false;
     for (int i = 0; i < NUM_MOTORS; ++i) anyEnabled |= motorMgr.getMotor(i).enabled;

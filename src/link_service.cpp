@@ -150,7 +150,8 @@ public:
         out.source = static_cast<uint8_t>(_s._mailbox.source());
         out.reason = static_cast<uint8_t>(_s._mailbox.reason());
         uint16_t ch[16]; uint32_t rx = 0;
-        const uint32_t age = _s._mailbox.read(ch, rx) ? millis() - rx : 0xFFFF;
+        const uint32_t age = _s._mailbox.read(ch, rx) == rc_source::VirtualRcMailbox::Read::Ok
+                           ? rc_source::frameAge(millis(), rx) : 0xFFFF;
         out.frame_age_ms = age > 0xFFFF ? 0xFFFF : static_cast<uint16_t>(age);
         out.frames_received = _s._mailbox.frames();
         out.frames_rejected = _s._mailbox.rejected();

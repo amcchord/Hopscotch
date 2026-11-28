@@ -147,7 +147,7 @@ static void testMailbox() {
     VirtualRcMailbox m;
     uint16_t ch[16];
     uint32_t rx = 0;
-    CHECK(!m.read(ch, rx));
+    CHECK(m.read(ch, rx) == VirtualRcMailbox::Read::NoFrame);
     m.setSession(true, false);
     CHECK(m.connected() && !m.authenticated());
     m.setSession(true, true);
@@ -155,7 +155,7 @@ static void testMailbox() {
     uint16_t in[16];
     for (int i = 0; i < 16; ++i) in[i] = static_cast<uint16_t>(hoplink::CRSF_MIN + i);
     m.write(in, 1234);
-    CHECK(m.read(ch, rx) && rx == 1234 && ch[15] == hoplink::CRSF_MIN + 15 && m.frames() == 1);
+    CHECK(m.read(ch, rx) == VirtualRcMailbox::Read::Ok && rx == 1234 && ch[15] == hoplink::CRSF_MIN + 15 && m.frames() == 1);
     m.requestTake();
     CHECK(m.takeRequested() && !m.takeRequested());
     m.requestRelease();
@@ -164,7 +164,7 @@ static void testMailbox() {
     m.publishState(RcSource::Link, RcReason::Granted);
     CHECK(m.stateVersion() == v + 1 && m.source() == RcSource::Link && m.reason() == RcReason::Granted);
     m.setSession(false, true);   // disconnect clears auth and frame validity
-    CHECK(!m.authenticated() && !m.read(ch, rx));
+    CHECK(!m.authenticated() && m.read(ch, rx) == VirtualRcMailbox::Read::NoFrame);
     // Concurrent writer/reader: every successful read is internally consistent.
     VirtualRcMailbox shared;
     shared.setSession(true, true);
@@ -179,13 +179,14 @@ static void testMailbox() {
     for (int i = 0; i < 200000; ++i) {
         uint16_t got[16];
         uint32_t t = 0;
-        if (!shared.read(got, t)) continue;
+        if (shared.read(got, t) != VirtualRcMailbox::Read::Ok) continue;
         for (int k = 1; k < 16; ++k) CHECK(got[k] == got[0]);
         CHECK(got[0] == hoplink::CRSF_MIN + (t % 1000));
         ++consistent;
     }
     writer.join();
     CHECK(consistent > 0);
+    CHECK(frameAge(1000, 990) == 10 && frameAge(1000, 1003) == 0 && frameAge(5, 0xFFFFFFF0u) == 21);
     CHECK(normalize(hoplink::CRSF_MID) == 0.0f && normalize(hoplink::CRSF_MAX) == 1.0f && normalize(0) == -1.0f);
 }
 

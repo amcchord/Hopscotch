@@ -136,7 +136,8 @@ public:
         out.source = static_cast<uint8_t>(mailbox.source());
         out.reason = static_cast<uint8_t>(mailbox.reason());
         uint16_t ch[16]; uint32_t rx = 0;
-        out.frame_age_ms = mailbox.read(ch, rx) ? static_cast<uint16_t>(std::min<uint32_t>(::nowMs() - rx, 0xFFFF)) : 0xFFFF;
+        out.frame_age_ms = mailbox.read(ch, rx) == rc_source::VirtualRcMailbox::Read::Ok
+                         ? static_cast<uint16_t>(std::min<uint32_t>(rc_source::frameAge(::nowMs(), rx), 0xFFFF)) : 0xFFFF;
         out.frames_received = mailbox.frames();
         out.frames_rejected = mailbox.rejected();
         return true;
@@ -185,9 +186,15 @@ public:
     // ---- simulated control task (called every 20 ms) --------------------
     void tick() {
         const uint32_t now = ::nowMs();
-        uint16_t link_ch[16]; uint32_t rx = 0;
-        const bool have = mailbox.read(link_ch, rx);
-        const uint32_t age = have ? now - rx : UINT32_MAX;
+        uint16_t fresh[16]; uint32_t rx = 0;
+        switch (mailbox.read(fresh, rx)) {
+        case rc_source::VirtualRcMailbox::Read::Ok: memcpy(_link_ch, fresh, sizeof(_link_ch)); _link_rx = rx; _link_have = true; break;
+        case rc_source::VirtualRcMailbox::Read::NoFrame: _link_have = false; break;
+        case rc_source::VirtualRcMailbox::Read::Busy: break;
+        }
+        const bool have = _link_have;
+        const uint16_t* link_ch = _link_ch;
+        const uint32_t age = have ? rc_source::frameAge(now, _link_rx) : UINT32_MAX;
         rc_source::Inputs in;
         in.now_ms = now;
         in.radio_link_up = radio_link; in.radio_drive_sw = radio_drive; in.radio_arms_sw = radio_arms;
@@ -202,7 +209,7 @@ public:
         if (out.report) mailbox.publishState(out.source, out.reason);
         if (_disarm_pending || out.force_disarm) { _disarm_pending = false; disarmAll("link disarm"); }
         const bool link = _arb.source() == RcSource::Link;
-        if (link) { if (have) memcpy(_channels, link_ch, sizeof(_channels)); }
+        if (link) { if (have) memcpy(_channels, link_ch, sizeof(_channels)); }  // NOLINT
         else {
             for (auto& c : _channels) c = CRSF_MID;
             _channels[CH_DRIVE] = radio_drive ? CRSF_MAX : CRSF_MIN;
@@ -289,7 +296,9 @@ private:
     Options _opt;
     std::mt19937 _rng;
     rc_source::Arbiter _arb;
-    uint16_t _channels[16] = {};
+    uint16_t _channels[16] = {}, _link_ch[16] = {};
+    uint32_t _link_rx = 0;
+    bool _link_have = false;
     bool _drive = false, _arms = false, _rearm = true, _active_up = false, _ota = false, _disarm_pending = false;
     bool _prev_drive = false, _prev_arms = false, _prev_exec = false, _prev_mark = false;
     uint8_t _state = 0;
