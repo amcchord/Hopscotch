@@ -442,7 +442,12 @@ class RobotLink:
                 return event
 
     def say_hello(self, timeout: float = 1.5, attempts: int = 3) -> P.HelloRsp:
-        """Hello -> HelloRsp (fresh nonce); checks the protocol version."""
+        """Hello -> HelloRsp (fresh nonce); checks the protocol version.
+
+        A Hello starts a NEW robot session: authentication is dropped, streams
+        stop and any link RC control is revoked (motors disarmed). Use it only
+        when (re)connecting, never while a VirtualTransmitter is in control.
+        """
         reply = self.request(P.Type.HELLO, P.Hello().pack(), expect=(P.Type.HELLO_RSP,),
                              timeout=timeout, attempts=attempts)
         hello = P.HelloRsp.unpack(reply.payload)
@@ -715,10 +720,13 @@ class RobotLink:
         identity = application_identity(data, manifest)  # raises ImageError
         self.require_auth()
         self._require_capability(P.Capability.OTA, "link OTA")
-        before = self.say_hello()
-        self.authenticate()          # the Hello above issued a fresh nonce; stay authenticated
+        # Check before anything else, and never send Hello here: a Hello starts
+        # a new robot session, which revokes link RC control (and disarms).
+        # The slot/identity cannot change without a reboot, so this session's
+        # HelloRsp is current.
         status = self.status()
         _require_ota_idle(status)
+        before = self.hello
         size = len(data)
         sha = hashlib.sha256(data).digest()
         report: dict[str, Any] = dict(application=identity, old_slot=before.slot, old_git_sha=before.git_sha,

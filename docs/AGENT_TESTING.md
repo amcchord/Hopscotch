@@ -132,6 +132,8 @@ Useful pieces:
   `RobotRefused(code, text)`, `ControlDenied`/`ControlRevoked`
   (`.reason_name`), `LinkTimeout`, `LinkDisconnected`, `LinkClosed`,
   `LogIntegrityError`, `ImageError`, `OtaError`. After a BLE drop,
+  A Hello (`connect()`, `reconnect()`, `say_hello()`) starts a new robot session and
+  revokes link control, so never call them while a transmitter is in control.
   `link.reconnect()` re-authenticates and restores streaming; control must be
   taken again.
 
