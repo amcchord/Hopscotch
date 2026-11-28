@@ -11,6 +11,8 @@ class Display {
 public:
     void begin();
     void renderOta(const OtaProgress& progress, uint32_t now);
+    // 0 = no Bluetooth session, 1 = Core2 bridge connected, 2 = agent in control.
+    void setLinkState(uint8_t state) { _link_state = state; }
 
     // Render a full frame to the sprite then push to screen
     void render(const MotorManager& motors,
@@ -26,6 +28,7 @@ public:
 private:
     M5Canvas _sprite;
     bool _initialized = false;
+    uint8_t _link_state = 0;
 
     void drawStatusBar(bool wifi_connected, const char* ip_address,
                        bool drive_armed, bool arm_armed,

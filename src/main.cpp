@@ -1921,6 +1921,7 @@ void loop() {
         wifiIP = networkIp;
 
         uint32_t prof_start = micros();
+        display.setLinkState(rcUseLink ? 2 : (linkService.connected() ? 1 : 0));
         display.render(motorMgr, crsfRx,
                        wifiConnected, wifiIP.c_str(),
                        motorMgr.isDriveArmed(), motorMgr.isArmArmed(),

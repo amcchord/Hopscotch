@@ -12,6 +12,8 @@ static constexpr uint16_t COL_GRAY     = 0x7BEF;
 static constexpr uint16_t COL_DARKGRAY = 0x4208;
 static constexpr uint16_t COL_BLUE     = 0x001F;
 static constexpr uint16_t COL_ORANGE   = 0xFD20;
+static constexpr uint16_t COL_MAGENTA  = 0xF81F;
+static constexpr uint16_t COL_CYAN     = 0x07FF;
 
 void Display::begin() {
     _sprite.createSprite(SCREEN_W, SCREEN_H);
@@ -91,8 +93,17 @@ void Display::render(const MotorManager& motors,
 void Display::drawStatusBar(bool wifi_connected, const char* ip_address,
                              bool drive_armed, bool arm_armed,
                              bool drive_arming, bool arm_arming) {
-    // Row 0-13: status bar
-    if (wifi_connected) {
+    // Row 0-13: status bar. Agent control over Bluetooth takes priority: it
+    // must be obvious at a glance that the GX12 is not the active source.
+    if (_link_state == 2) {
+        _sprite.setTextColor(COL_MAGENTA);
+        _sprite.setCursor(1, 1);
+        _sprite.print("BLE AGENT");
+    } else if (_link_state == 1 && !wifi_connected) {
+        _sprite.setTextColor(COL_CYAN);
+        _sprite.setCursor(1, 1);
+        _sprite.print("BLE");
+    } else if (wifi_connected) {
         _sprite.setTextColor(COL_GREEN);
         _sprite.setCursor(1, 1);
         _sprite.print("W");
