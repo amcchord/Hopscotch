@@ -29,6 +29,8 @@ clang++ -std=c++17 -Wall -Wextra -Werror -pthread -Isrc tests/test_network_safet
 output/test_network_safety
 clang++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/test_ota_progress.cpp -o output/test_ota_progress
 output/test_ota_progress
+clang++ -std=c++17 -Wall -Wextra -Werror -Ilib/hoplink/src -Icontroller/src tests/test_core2_bridge_native.cpp -o output/test_core2_bridge_native
+output/test_core2_bridge_native
 "$PYTHON_BIN" -m unittest discover -s tests -v
 "$PYTHON_BIN" -m py_compile scripts/*.py
 bash -n scripts/*.sh
