@@ -1,0 +1,435 @@
+{
+ "format": "htf-1",
+ "run_id": "2026-07-03T233710",
+ "source_stem": "bal_20260703_233710",
+ "date": "2026-07-03T23:37:10",
+ "date_basis": "filename timestamp (local time, zone not recorded; download time)",
+ "note": null,
+ "operator_notes": [
+  {
+   "kind": "tuning_run_paragraph",
+   "relation": "describes",
+   "source": "telemetry_logs/TUNING_HISTORY.md",
+   "line": "1022",
+   "quote": "Run 33 (`bal_20260703_233710.csv`, 51.2s)"
+  }
+ ],
+ "outcome": {
+  "label": "balancing_at_log_limit",
+  "confidence": "medium",
+  "outcome_basis": [
+   "end_reason not recorded (pre-binary log)",
+   "reached Balancing at 9.674 s, 51.161 s in Balancing",
+   "last Balancing sample angle_err 0.18 deg at 60.84 s",
+   "final roll 84.93 deg in Balancing",
+   "row count 3000 equals a historical log capacity; the log was probably full"
+  ],
+  "heuristic": true
+ },
+ "end_reason": null,
+ "duration_s": 59.97,
+ "recorded_duration_s": null,
+ "samples": 3000,
+ "sample_rate_hz": 50.0,
+ "start": {
+  "t_ms": 865,
+  "uptime_ms": null,
+  "state": "TippingUp"
+ },
+ "end": {
+  "t_ms": 60835,
+  "uptime_ms": null,
+  "state": "Balancing"
+ },
+ "firmware": {
+  "telemetry_schema": null,
+  "telemetry_features": null,
+  "features_decoded": [],
+  "sample_size_bytes": null,
+  "build_date": null,
+  "build_time": null,
+  "device_checksum": null,
+  "checksum_valid": null,
+  "legacy_layout_firmware": "9f579c8..2ffed40 (2026-07-02..03)"
+ },
+ "summary": {
+  "samples": 3000,
+  "t_first_ms": 865,
+  "t_last_ms": 60835,
+  "duration_s": 59.97,
+  "sample_rate_hz": 50.0,
+  "timing": {
+   "median_dt_ms": 20,
+   "max_gap_ms": 27,
+   "max_gap_at_s": 12.298,
+   "gaps_over_2x_median": 0
+  },
+  "time_in_state": {
+   "TippingUp": {
+    "s": 8.809,
+    "first_at_s": 0.865
+   },
+   "Balancing": {
+    "s": 51.161,
+    "first_at_s": 9.674
+   }
+  },
+  "reached_balancing": true,
+  "first_balancing_at_s": 9.674,
+  "balancing_s": 51.161,
+  "tilt": {
+   "roll_min": -8.74,
+   "roll_max": 87.81,
+   "roll_first": -8.73,
+   "roll_final": 84.93,
+   "roll_rate_max_abs": 30.08,
+   "balancing_angle_err_max_abs": 4.83,
+   "balancing_angle_err_mean_abs": 0.431,
+   "balancing_angle_err_rms": 0.83,
+   "balancing_pct_within_2deg": 95.4,
+   "final_balancing_angle_err": 0.18,
+   "balancing_setpoint_min": 80.64,
+   "balancing_setpoint_max": 88.69,
+   "balancing_roll_min": 80.28,
+   "balancing_roll_max": 87.81
+  },
+  "wheels": {
+   "cmd_max_abs": 9.45,
+   "measured_vel_max_abs": 6.67,
+   "drift_min": -4.06,
+   "drift_max": 9.63,
+   "drift_final": -0.23
+  },
+  "arms": {
+   "arm_l_range": [
+    3.403,
+    6.577
+   ],
+   "arm_l_tracking_err_max_abs": 0.324,
+   "arm_r_range": [
+    2.919,
+    5.457
+   ],
+   "arm_r_tracking_err_max_abs": 0.324
+  },
+  "flag_samples": {
+   "arms_returning": 2537,
+   "capture_stable": 1693,
+   "ramp_complete": 2450
+  }
+ },
+ "events": [
+  {
+   "t_ms": 865,
+   "t_s": 0.865,
+   "type": "log_start",
+   "state": "TippingUp"
+  },
+  {
+   "t_ms": 9674,
+   "t_s": 9.674,
+   "type": "state",
+   "from": "TippingUp",
+   "to": "Balancing"
+  },
+  {
+   "t_ms": 9695,
+   "t_s": 9.695,
+   "type": "flag_first_set",
+   "flag": "capture_stable"
+  },
+  {
+   "t_ms": 10115,
+   "t_s": 10.115,
+   "type": "flag_first_set",
+   "flag": "arms_returning"
+  },
+  {
+   "t_ms": 11855,
+   "t_s": 11.855,
+   "type": "flag_first_set",
+   "flag": "ramp_complete"
+  },
+  {
+   "t_ms": 60835,
+   "t_s": 60.835,
+   "type": "log_end",
+   "end_reason": "not_recorded",
+   "state": "Balancing"
+  }
+ ],
+ "config": {
+  "motor_mode": "speed",
+  "inner_kp": 2.0,
+  "inner_kd": 0.08,
+  "drift_vel_kp": 0.05,
+  "drift_max_vel": 1.0,
+  "ramp_drift_kp": 0.03,
+  "ramp_drift_max_vel": 0.6,
+  "vel_sp_kp": 2.2,
+  "vel_sp_ki": 0.35,
+  "sp_offset_max": 8.0,
+  "vel_filter_alpha": 0.35,
+  "stored_trim": 0.9672,
+  "glide_vel_err": 0.8,
+  "glide_ki_boost": 4.0,
+  "speed_acc_rad": 100.0,
+  "speed_current_limit": 14.0,
+  "base_sp_fwd": 84.0,
+  "base_sp_tip": 82.1,
+  "base_sp_rate_max": 4.0,
+  "comp_alpha": 0.996,
+  "max_drive_speed": 30.0,
+  "capture_err": 1.0,
+  "capture_rate": 4.0,
+  "capture_cmd": 1.0,
+  "capture_settle_ms": 400,
+  "arm_hold_max_ms": 1000,
+  "arm_return_speed": 1.5,
+  "balance_loop_hz": 200,
+  "control_loop_hz": 50,
+  "pos_gate_err": 8.0,
+  "sp_curve": [
+   [
+    0.0,
+    84.0
+   ],
+   [
+    0.5,
+    83.05
+   ],
+   [
+    1.0,
+    82.1
+   ]
+  ]
+ },
+ "profile": {
+  "prof_imu_max_us": 1796,
+  "prof_ctl_max_us": 5575098,
+  "prof_disp_max_us": 72358,
+  "prof_ws_max_us": 51,
+  "prof_tel_max_us": 692,
+  "prof_crsf_max_us": 1014507,
+  "prof_can_max_us": 658,
+  "prof_bal_max_us": 5566160,
+  "prof_adrv_max_us": 1491,
+  "prof_loopgap_max_us": 11343482,
+  "prof_ctlgap_max_us": 5576000,
+  "stall_events": 254,
+  "stall_0": "t:866384,gap_us:1009996,sentinel_us:10001,sec:none,state:0",
+  "stall_1": "t:867399,gap_us:1015069,sentinel_us:10001,sec:none,state:0",
+  "stall_2": "t:868407,gap_us:1007954,sentinel_us:10001,sec:none,state:0",
+  "stall_3": "t:869416,gap_us:1008996,sentinel_us:10002,sec:none,state:0",
+  "stall_4": "t:870427,gap_us:1011007,sentinel_us:10356,sec:none,state:0",
+  "stall_5": "t:870626,gap_us:198846,sentinel_us:10001,sec:none,state:0",
+  "stall_6": "t:864365,gap_us:1016010,sentinel_us:10001,sec:none,state:0",
+  "stall_7": "t:865374,gap_us:1008976,sentinel_us:10408,sec:none,state:0"
+ },
+ "metadata": {
+  "prof_imu_max_us": "1796",
+  "prof_ctl_max_us": "5575098",
+  "prof_disp_max_us": "72358",
+  "prof_ws_max_us": "51",
+  "prof_tel_max_us": "692",
+  "prof_crsf_max_us": "1014507",
+  "prof_can_max_us": "658",
+  "prof_bal_max_us": "5566160",
+  "prof_adrv_max_us": "1491",
+  "prof_loopgap_max_us": "11343482",
+  "prof_ctlgap_max_us": "5576000",
+  "stall_events": "254",
+  "stall_0": "t:866384,gap_us:1009996,sentinel_us:10001,sec:none,state:0",
+  "stall_1": "t:867399,gap_us:1015069,sentinel_us:10001,sec:none,state:0",
+  "stall_2": "t:868407,gap_us:1007954,sentinel_us:10001,sec:none,state:0",
+  "stall_3": "t:869416,gap_us:1008996,sentinel_us:10002,sec:none,state:0",
+  "stall_4": "t:870427,gap_us:1011007,sentinel_us:10356,sec:none,state:0",
+  "stall_5": "t:870626,gap_us:198846,sentinel_us:10001,sec:none,state:0",
+  "stall_6": "t:864365,gap_us:1016010,sentinel_us:10001,sec:none,state:0",
+  "stall_7": "t:865374,gap_us:1008976,sentinel_us:10408,sec:none,state:0",
+  "motor_mode": "speed",
+  "inner_kp": "2.0000",
+  "inner_kd": "0.0800",
+  "drift_vel_kp": "0.0500",
+  "drift_max_vel": "1.00",
+  "ramp_drift_kp": "0.0300",
+  "ramp_drift_max_vel": "0.60",
+  "vel_sp_kp": "2.2000",
+  "vel_sp_ki": "0.3500",
+  "sp_offset_max": "8.00",
+  "vel_filter_alpha": "0.3500",
+  "stored_trim": "0.9672",
+  "glide_vel_err": "0.80",
+  "glide_ki_boost": "4.00",
+  "speed_acc_rad": "100.00",
+  "speed_current_limit": "14.00",
+  "sp_curve_0": "0.00:84.00",
+  "sp_curve_1": "0.50:83.05",
+  "sp_curve_2": "1.00:82.10",
+  "base_sp_fwd": "84.00",
+  "base_sp_tip": "82.10",
+  "base_sp_rate_max": "4.00",
+  "comp_alpha": "0.9960",
+  "max_drive_speed": "30.00",
+  "capture_err": "1.00",
+  "capture_rate": "4.00",
+  "capture_cmd": "1.00",
+  "capture_settle_ms": "400",
+  "arm_hold_max_ms": "1000",
+  "arm_return_speed": "1.50",
+  "balance_loop_hz": "200",
+  "control_loop_hz": "50",
+  "pos_gate_err": "8.00"
+ },
+ "columns": {
+  "present": {
+   "t_ms": "ms",
+   "state": "enum",
+   "flags": "bitfield",
+   "roll": "deg",
+   "roll_rate": "deg/s",
+   "setpoint": "deg",
+   "angle_err": "deg",
+   "motor_vel": "rad/s",
+   "sp_offset": "deg",
+   "target_vel": "rad/s",
+   "bl_pos": "rad",
+   "br_pos": "rad",
+   "bl_vel": "rad/s",
+   "br_vel": "rad/s",
+   "arm_l": "rad",
+   "arm_r": "rad",
+   "arm_l_tgt": "rad",
+   "arm_r_tgt": "rad",
+   "meas_drift": "rad",
+   "meas_vel": "rad/s"
+  },
+  "absent": [
+   "sample_dt_ms",
+   "inner_dt_max_us",
+   "inner_ticks",
+   "inner_sat_ticks",
+   "diag_flags",
+   "marker",
+   "accel_angle",
+   "gyro_raw",
+   "accel_norm",
+   "base_sp",
+   "raw_base_sp",
+   "capture_shift",
+   "run_curve_shift",
+   "motor_vel_raw",
+   "cmd_left",
+   "cmd_right",
+   "sp_offset_target",
+   "filtered_vel",
+   "vel_err",
+   "vel_integral",
+   "vel_p_term",
+   "pos_gate",
+   "shed",
+   "bl_torque",
+   "br_torque",
+   "feedback_age_l_ms",
+   "feedback_age_r_ms",
+   "arm_l_vel",
+   "arm_r_vel",
+   "arm_l_torque",
+   "arm_r_torque",
+   "arm_tip_frac",
+   "arm_assist_frac",
+   "arm_assist_vel",
+   "arm_demand",
+   "arm_calm_ms",
+   "arm_stage",
+   "yaw_diff",
+   "yaw_corr",
+   "update_age_ms",
+   "bus_voltage",
+   "total_current",
+   "imu_age_ms",
+   "pilot_forward",
+   "pilot_steering",
+   "pilot_turn",
+   "pilot_flags",
+   "pilot_arm"
+  ]
+ },
+ "source_columns": [
+  "t_ms",
+  "state",
+  "roll",
+  "roll_rate",
+  "setpoint",
+  "angle_err",
+  "motor_vel",
+  "sp_offset",
+  "target_vel",
+  "bl_pos",
+  "br_pos",
+  "bl_vel",
+  "br_vel",
+  "arm_l",
+  "arm_r",
+  "arm_l_tgt",
+  "arm_r_tgt",
+  "meas_drift",
+  "meas_vel",
+  "flags"
+ ],
+ "column_map": {},
+ "digest": {
+  "file": "digest.csv",
+  "period_ms": 100,
+  "columns": {
+   "t_s": "s",
+   "state_name": "enum",
+   "roll": "deg",
+   "roll_rate": "deg/s",
+   "setpoint": "deg",
+   "angle_err": "deg",
+   "motor_vel": "rad/s",
+   "wheel_vel_mean": "rad/s",
+   "meas_drift": "rad",
+   "arm_l": "rad",
+   "arm_r": "rad",
+   "arm_l_tgt": "rad",
+   "arm_r_tgt": "rad",
+   "wheel_torque_mean": "Nm",
+   "arm_l_torque": "Nm",
+   "arm_r_torque": "Nm",
+   "lower_phase": "enum",
+   "marker": "count"
+  },
+  "selection": "first sample of each 100 ms bucket plus every state, lowering-phase or marker change and the last sample"
+ },
+ "provenance": {
+  "source_format": "legacy_text_log",
+  "layout": "jul02",
+  "sources": [
+   {
+    "path": "telemetry_logs/bal_20260703_233710.csv",
+    "sha256": "76c75ef74db776410f75b6b5c475932ad56408ba99667b589b5abc6f97591943",
+    "bytes": 338693,
+    "format": "legacy_text_log",
+    "role": "primary",
+    "transport_checksum": "not_present"
+   }
+  ],
+  "checks": {
+   "transport_checksum": "not_present",
+   "rows": 3000,
+   "sample_count": "not_recorded",
+   "device_checksum": "not_recorded",
+   "non_data_lines_ignored": 0,
+   "t_ms_backward_steps": 0
+  },
+  "decoder": "hoptools.telemetry 1.0",
+  "samples_csv_sha256": "0e8c244c248514ac9d48926840e8b0e5fd9edddd98f5c0db62e328c384532b77",
+  "dedupe_sha256": "bfa60da930ebcca83a442fdd89d548bc381f95145f40468df31a42b21192050d",
+  "dump_wrapper": {
+   "end_marker": false
+  }
+ },
+ "warnings": []
+}
