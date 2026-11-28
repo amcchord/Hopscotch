@@ -4,6 +4,36 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-28 — Bluetooth link, Core2 bridge, telemetry standard, boot rollback
+
+Scope: development readiness for agent-driven closed-loop balance work.
+Integrated on `codex/enhanced-dev`, fast-forwarded to `main`. Parallel task
+branches (each in `worktrees/`, then retired): `codex/telemetry-format`,
+`codex/core2-controller`, `codex/host-link`.
+
+- Link protocol v1 (`lib/hoplink`, `hoptools/link/protocol.py`,
+  [spec](../LINK_PROTOCOL.md)); C++↔Python byte vectors in tests.
+- Robot: NimBLE peripheral on core 0 (`link_service`), portable session
+  (`link_session`), radio-vs-agent arbiter (`rc_source.h`) ahead of all channel
+  reads; live 240-byte samples and run events; `/api/log.bin`; boot-health
+  rollback; git identity; BLE agent indicator on display and dashboard.
+- Core2 bridge firmware (`controller/`) with latched STOP; `./hop` CLI and
+  `RobotLink`/`VirtualTransmitter`; native emulator running the real session.
+- HTF v1 telemetry decoder and `telemetry/` dataset: 144 runs from 185 files
+  (41 duplicates merged, 1 interrupted capture unparsable); raw files untouched.
+- An independent review found four bugs (healthy-image rollback after a log
+  download, control inheritance by a new session, droppable disconnect event,
+  same-tick take/release); all fixed with tests.
+
+Verification: `./scripts/check_project.sh` passed from a clean tree (native
+suites, 107 Python tests, radio, dashboard, robot build 41.9% flash / 19.2%
+RAM, Core2 build 12.0% flash); log in ignored `output/check_project_final.log`.
+CLI exercised against the emulator; `hop build` packaging verified.
+Not verified: anything on hardware (BLE throughput, coexistence, heap,
+bootloader rollback, Core2 UI). No robot, Core2, handset, settings, firmware
+deployment or motion operations occurred. Next: authorized hardware bring-up
+per CURRENT.
+
 ## 2026-09-21 — Consolidate branches and reduce startup context
 
 Integrated all ten development branch histories on `codex/project-cleanup`,
