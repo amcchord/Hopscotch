@@ -1,9 +1,20 @@
 #!/usr/bin/env python3
-"""Hopscotch host tools front door: `./hop --help` (implementation: hoptools/cli.py)."""
+"""Hopscotch host tools front door: `./hop --help` (implementation: hoptools/cli.py).
+
+Prefers the project's .venv interpreter (it has pyserial and the analysis
+packages) so `./hop` works from any shell; set HOP_NO_VENV=1 to opt out.
+"""
+import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parent
+VENV_PYTHON = ROOT / ".venv" / "bin" / "python"
+if (VENV_PYTHON.exists() and not os.environ.get("HOP_NO_VENV")
+        and Path(sys.prefix).resolve() != (ROOT / ".venv").resolve()):
+    os.execv(str(VENV_PYTHON), [str(VENV_PYTHON), str(Path(__file__).resolve()), *sys.argv[1:]])
+
+sys.path.insert(0, str(ROOT))
 
 from hoptools.cli import main  # noqa: E402
 

@@ -116,6 +116,7 @@ private:
     // Firmware update
     bool _ota_active = false, _ota_stale_reported = false;
     uint32_t _ota_size = 0, _ota_received = 0, _ota_last_ack = 0, _ota_gap_reported = UINT32_MAX;
+    uint32_t _ota_dup_acked = UINT32_MAX;
     uint32_t _ota_activity_ms = 0;
     uint8_t _ota_sha[32] = {};
     hoplink::Sha256 _sha;

@@ -108,7 +108,7 @@ public:
                        | (_s._hooks.wifi_enabled ? hoplink::CAP_WIFI : 0);
         hoplink::copyText(r.firmware, sizeof(r.firmware), "hopscotch");
         hoplink::copyText(r.git_sha, sizeof(r.git_sha), HOP_GIT_SHA);
-        hoplink::copyText(r.build, sizeof(r.build), __DATE__ " " __TIME__);
+        snprintf(r.build, sizeof(r.build), "%s %.5s", __DATE__, __TIME__);   // "Nov 28 2026 17:00" fits char[20]
         hoplink::copyText(r.slot, sizeof(r.slot), _slot);
         r.uptime_ms = millis();
         memcpy(r.channel_map, _s._hooks.channel_map, sizeof(r.channel_map));

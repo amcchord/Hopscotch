@@ -107,7 +107,7 @@ with RobotLink(PORT) as link:
                 tx.lower()                           # supported stand-down; waits for idle
         tx.disarm()
     # Frames stopped, control released, Disarm sent.
-    path = link.download_log()                       # telemetry_logs/bal_<time>_ble.bal, verified
+    path = link.download_log()                       # telemetry_logs/bal_<UTC>Z_ble.bal, verified
     print(path, link.last_transfer["sample_count"], "samples;", link.stats.as_dict())
 ```
 

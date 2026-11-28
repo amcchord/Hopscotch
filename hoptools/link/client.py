@@ -684,7 +684,7 @@ class RobotLink:
         """Downloads, verifies (size, CRC-32, BAL2 magic + FNV) and saves the saved run as .bal.
 
         Writes atomically and never overwrites an existing file. Default path:
-        telemetry_logs/bal_<local time>_ble.bal. Details in `last_transfer`.
+        telemetry_logs/bal_<UTC>Z_ble.bal. Details in `last_transfer`.
         """
         if path is not None and Path(path).exists():
             raise FileExistsError(f"refusing to overwrite {path}")

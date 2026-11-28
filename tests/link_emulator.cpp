@@ -83,7 +83,7 @@ public:
         r.capabilities = CAP_STATUS | CAP_LIVE_SAMPLES | CAP_RC_CONTROL | CAP_LOG_DOWNLOAD | CAP_OTA | CAP_BOOT_HEALTH;
         copyText(r.firmware, sizeof(r.firmware), "hopscotch-emu");
         copyText(r.git_sha, sizeof(r.git_sha), "emulator");
-        copyText(r.build, sizeof(r.build), __DATE__ " " __TIME__);
+        snprintf(r.build, sizeof(r.build), "%s %.5s", __DATE__, __TIME__);   // fits char[20]
         copyText(r.slot, sizeof(r.slot), _slot ? "app1" : "app0");
         r.uptime_ms = ::nowMs() - _boot_ms;
         const uint8_t map[CHANNEL_SLOTS] = {CH_STEER, CH_THROTTLE, CH_DRIVE, CH_ARMS, CH_EXEC, CH_MARK,
@@ -396,6 +396,7 @@ int main(int argc, char** argv) {
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     addr.sin_port = htons(static_cast<uint16_t>(opt.port));
     if (bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) || listen(listener, 1)) { perror("bind/listen"); return 1; }
+    fcntl(listener, F_SETFL, fcntl(listener, F_GETFL) | O_NONBLOCK);   // a stale readiness never blocks accept()
     socklen_t alen = sizeof(addr);
     getsockname(listener, reinterpret_cast<sockaddr*>(&addr), &alen);
     printf("LISTENING %d\n", ntohs(addr.sin_port));
@@ -428,7 +429,7 @@ int main(int argc, char** argv) {
         int maxfd = listener;
         if (tx.fd >= 0) { FD_SET(tx.fd, &rd); if (tx.fd > maxfd) maxfd = tx.fd; }
         timeval tv{0, 1000};
-        select(maxfd + 1, &rd, nullptr, nullptr, &tv);
+        if (select(maxfd + 1, &rd, nullptr, nullptr, &tv) < 0) continue;   // EINTR: re-check stop
         if (FD_ISSET(listener, &rd)) {
             const int c = accept(listener, nullptr, nullptr);
             if (c >= 0) {
@@ -456,7 +457,7 @@ int main(int argc, char** argv) {
                     const auto& st = session.stats();
                     char s[240];
                     snprintf(s, sizeof(s), "{\"evt\":\"status\",\"state\":\"%s\",\"peer\":\"emu:00:00:00:00:01\",\"name\":\"Hopscotch\",\"rssi\":-42,\"mtu\":247,\"interval_ms\":15,\"tx_frames\":%u,\"rx_frames\":%u,\"uptime_ms\":%u}",
-                             ble_connected ? "connected" : "idle", st.rx_frames, st.tx_frames, nowMs());
+                             ble_connected ? "connected" : "idle", st.tx_frames, st.rx_frames, nowMs());
                     tx.json(s);
                 }
                 else if (jsonHas(cmd, "cmd", "scan")) tx.json("{\"evt\":\"scan\",\"devices\":[{\"addr\":\"emu:00:00:00:00:01\",\"name\":\"Hopscotch\",\"rssi\":-42}]}");

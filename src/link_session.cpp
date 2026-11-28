@@ -102,6 +102,13 @@ void LinkSession::handle(Type type, uint8_t seq, const uint8_t* p, size_t len) {
     const uint8_t t = static_cast<uint8_t>(type);
     switch (type) {
     case Type::Hello: {
+        // Hello starts a new session: a different host process (or a restart)
+        // must authenticate again and request its own streams. RC control
+        // is unaffected here; the old host's missing frames revoke it.
+        if (_authenticated) _robot.sessionChanged(true, false);
+        _authenticated = false;
+        _status_hz = 0;
+        _live = false;
         hoplink::HelloRsp rsp{};
         _robot.identity(rsp);
         rsp.protocol_version = hoplink::PROTOCOL_VERSION;
@@ -243,6 +250,7 @@ void LinkSession::handle(Type type, uint8_t seq, const uint8_t* p, size_t len) {
         _ota_received = _ota_last_ack = 0;
         _ota_gap_reported = UINT32_MAX;
         _ota_stale_reported = false;
+        _ota_dup_acked = UINT32_MAX;
         _ota_activity_ms = _robot.nowMs();
         memcpy(_ota_sha, b.sha256, sizeof(_ota_sha));
         _sha.reset();
@@ -297,7 +305,12 @@ void LinkSession::handleOtaData(const uint8_t* p, size_t len) {
     const uint8_t* data = p + hoplink::CHUNK_HEADER;
     const size_t n = len - hoplink::CHUNK_HEADER;
     _ota_activity_ms = _robot.nowMs();
-    if (offset < _ota_received) return;           // duplicate after a rewind
+    if (offset < _ota_received) {
+        // Duplicate (resend after a lost ack): report the position once so a
+        // host that lost the final OtaAck can resynchronize.
+        if (_ota_dup_acked != _ota_received) { _ota_dup_acked = _ota_received; otaAck(_ota_received, Code::Ok); }
+        return;
+    }
     if (offset > _ota_received) {                 // gap: ask once per position
         if (_ota_gap_reported != _ota_received) {
             _ota_gap_reported = _ota_received;

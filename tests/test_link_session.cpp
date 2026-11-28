@@ -133,8 +133,17 @@ static void testAuthentication() {
     CHECK(r.tx.disconnected && !r.session.authenticated());
     Rig ok;
     ok.authenticate();
+    StreamCfg cfg{10, 0, 0};
+    ok.send(Type::StreamCfg, &cfg, sizeof(cfg));
+    CHECK(ok.result().code == 0);
+    // A new Hello (another host process) starts a fresh, unauthenticated session.
     ok.send(Type::Hello);
-    CHECK(ok.tx.last<HelloRsp>(Type::HelloRsp).authenticated == 1);
+    CHECK(ok.tx.last<HelloRsp>(Type::HelloRsp).authenticated == 0);
+    CHECK(!ok.session.authenticated() && !ok.robot.authed && ok.robot.connected);
+    ok.robot.now += 1000;
+    ok.session.poll();
+    CHECK(ok.tx.take(Type::Status).empty());        // the old stream stopped
+    ok.authenticate();
 }
 
 static void testUnauthenticatedLimits() {
@@ -327,6 +336,13 @@ static void testOta() {
         CHECK(gaps == 1 && ok_acks >= static_cast<int>(image.size() / OTA_ACK_INTERVAL));
         OtaAck lastAck; readPayload(acks.back().payload.data(), acks.back().payload.size(), lastAck);
         CHECK(lastAck.next_offset == image.size() && lastAck.code == 0);
+        // The final ack is "lost": resending any chunk reports the position once.
+        sendChunk(r, 238, image, 238);
+        sendChunk(r, 476, image, 238);
+        const auto reacks = r.tx.take(Type::OtaAck);
+        CHECK(reacks.size() == 1);
+        OtaAck re; readPayload(reacks[0].payload.data(), reacks[0].payload.size(), re);
+        CHECK(re.next_offset == image.size() && re.code == 0);
         r.send(Type::OtaEnd);
         const auto res = r.tx.last<OtaResult>(Type::OtaResult);
         CHECK(res.code == 0 && r.robot.ota_ended && !r.robot.ota_aborted && r.robot.ota == image);

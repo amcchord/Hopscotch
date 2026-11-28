@@ -22,6 +22,7 @@ BAL2_MAGIC = 0x324C4142           # b"BAL2" little-endian
 MIN_HEADER = 28                   # magic .. checksum
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LOG_DIR = ROOT / "telemetry_logs"
+BUNDLE_DIR = ROOT / "output" / "telemetry" / "runs"
 
 
 def fnv1a32(data: bytes, value: int = 2166136261) -> int:
@@ -85,11 +86,12 @@ def verify_bal(data: bytes, *, expected_size: int | None = None, expected_crc: i
 
 
 def default_log_path(transport: str, directory: Path | None = None) -> Path:
-    """telemetry_logs/bal_YYYYmmdd_HHMMSS_<transport>.bal (matches the existing CSV naming).
+    """telemetry_logs/bal_YYYYmmddTHHMMSSZ_<transport>.bal (UTC, like the newest captures).
 
-    Adds -2, -3 ... rather than ever reusing an existing name.
+    The trailing Z lets hoptools.telemetry date the run unambiguously. Adds -2,
+    -3 ... rather than ever reusing an existing name.
     """
-    base = (directory or DEFAULT_LOG_DIR) / time.strftime(f"bal_%Y%m%d_%H%M%S_{transport}")
+    base = (directory or DEFAULT_LOG_DIR) / time.strftime(f"bal_%Y%m%dT%H%M%SZ_{transport}", time.gmtime())
     candidate, n = base.with_suffix(".bal"), 1
     while candidate.exists():
         n += 1
@@ -140,5 +142,6 @@ def bundle(path: Path) -> Path | None:
         from hoptools.telemetry.bundle import bundle_from_file  # type: ignore
     except ImportError:
         return None
-    path = Path(path)
-    return Path(bundle_from_file(path, path.parent / path.stem))
+    # Same place as `python -m hoptools.telemetry build-dataset --full`; the
+    # committed telemetry/ dataset is regenerated from raw files instead.
+    return Path(bundle_from_file(Path(path), BUNDLE_DIR))
