@@ -909,8 +909,6 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
     // Retried every tick until accepted (settled startup, healthy, stopped).
     if (_state == BalanceState::Balancing && !_lowering.active()) {
         const bool calm = _pilot.velocity() == 0.0f
-            && fabsf(_motors->getMotor(MotorRole::BackLeft).velocity) < BALANCE_SIGNAL_LOSS_CALM_WHEEL
-            && fabsf(_motors->getMotor(MotorRole::BackRight).velocity) < BALANCE_SIGNAL_LOSS_CALM_WHEEL
             && fabsf(_effective_setpoint - tilt) < BALANCE_SIGNAL_LOSS_CALM_ERR
             && fabsf(rate) < BALANCE_SIGNAL_LOSS_CALM_RATE;
         _signal_calm_ms = calm ? _signal_calm_ms + dt * 1000.0f : 0.0f;
@@ -2436,8 +2434,8 @@ void BalanceController::dumpLog(Print* sink) {
             }
             if (header.schema_version >= 14) {
                 out.println("# standing_drive_acceleration=angle_k:8.8 rate_k:1.5 speed_k:4.5 speed_ki:2 speed_i_limit:3 speed_i_band:2 speed_error_limit:8 accel_limit:100 handoff_rate:30 pilot_lapse_ms:200");
-                out.printf("# signal_loss=standing_stop_hold_then_fast_lower lower_after_ms:%g calm_ms:%g calm_wheel_rad_s:%g calm_err_deg:%g calm_rate_dps:%g force_after_ms:%g lowering_ignores_operator_stale:1 link_revoke_after_idle:1\n",
-                           BALANCE_SIGNAL_LOSS_LOWER_MS, BALANCE_SIGNAL_LOSS_CALM_MS, BALANCE_SIGNAL_LOSS_CALM_WHEEL,
+                out.printf("# signal_loss=standing_stop_hold_then_fast_lower lower_after_ms:%g settled_ms:%g settled_err_deg:%g settled_rate_dps:%g settled_needs_zero_request:1 force_after_ms:%g lowering_ignores_operator_stale:1 link_revoke_after_idle:1\n",
+                           BALANCE_SIGNAL_LOSS_LOWER_MS, BALANCE_SIGNAL_LOSS_CALM_MS,
                            BALANCE_SIGNAL_LOSS_CALM_ERR, BALANCE_SIGNAL_LOSS_CALM_RATE, BALANCE_SIGNAL_LOSS_FORCE_MS);
             }
             else
