@@ -1423,8 +1423,11 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
             BALANCE_PILOT_FAST_DECEL, BALANCE_PILOT_BRAKE_START_SPEED,
             BALANCE_PILOT_BRAKE_FULL_SPEED, BALANCE_PILOT_ARM_BRAKE_LIMIT
         };
-        _pilot_input_valid = pilot_valid;
-        const bool pilot_allowed = pilot_valid && _ramp_complete && !recovering
+        _pilot_input_valid = pilot_valid;   // logged raw: lapses stay visible
+        // Standing drive tolerates the same short operator lapse as maneuvers
+        // (Bluetooth frames exceed 100 ms in ~0.2 % of samples); a single late
+        // frame used to brake to zero and demand centered sticks for 400 ms.
+        const bool pilot_allowed = pilot_ok && _ramp_complete && !recovering
             && recovery_feedback_fresh && _motors->isDriveArmed() && _motors->isArmArmed()
             && eff_err < BALANCE_PILOT_PAUSE_ERR && fabsf(rate) < BALANCE_PILOT_PAUSE_RATE;
         const float differential_velocity = (_motors->getMotor(MotorRole::BackLeft).velocity

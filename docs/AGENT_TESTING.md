@@ -118,7 +118,11 @@ Ready-made versions (each records camera video, telemetry JSONL and the saved ru
 ```sh
 .venv/bin/python scripts/link_map_actuators.py output/<dir>   # ~10% drive pulses, slow ±0.15 rad arm nudges, self-limiting
 .venv/bin/python scripts/link_standup_trial.py standup-N --hold 20   # normal stand-up, hands-off hold, supported lowering
+.venv/bin/python scripts/link_hop_batch.py LABEL --trials 6 --fast-lower   # repeated scored hops + quick laydown
+.venv/bin/python scripts/link_drive_trial.py LABEL --stick 0.15            # hop, drive pattern while standing, quick laydown
+.venv/bin/python scripts/link_self_right.py LABEL [--to-back]              # arm lever off/onto its back
 ```
+All refuse to start at or below 22 V and never disarm a robot propped on its arms.
 
 Useful pieces:
 

@@ -4,6 +4,21 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-28 — Pushed; standing-drive groundwork (robot off, charging)
+
+Austin: commit and push everything; next is aggressive driving and arm motion
+while standing. Local CI passed on `899572f` (fresh clone, both builds) and
+`main` was pushed (`c571dab..899572f`); hop batch evidence now uses
+repo-relative paths (the repository is public).
+
+Offline, branch `codex/standing-drive`: standing drive now uses the same
+200 ms operator-lapse tolerance as maneuvers (a single late Bluetooth frame
+braked standing drive to zero and demanded 400 ms of centered sticks); the
+raw freshness bit stays in telemetry. `scripts/link_drive_trial.py`: hop,
+scripted forward/back/turn pattern scaled by `--stick`, quick laydown,
+per-segment scoring (target vs measured velocity, balance error, saturation,
+drift, lapses). Emulator dry run only; firmware built, **not installed**.
+
 ## 2026-11-28 — Hop reliability and quick laydown
 
 Austin: make the hop "super reliable and stable"; then lay down quickly once
