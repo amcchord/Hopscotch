@@ -27,7 +27,8 @@ commit `d4fa5a6`, merged as `681a9b3`. A concurrent session's commit
 Verification: live status/snapshot/records (medium and high), crash recovery,
 emulator trial (stand-up, marker, lower, `.bal` sync: 228/228 records),
 `link watch --camera` on the emulator, 20 new offline tests (127 Python tests
-pass). CHECK_RESULT
+pass). After the merge, `./scripts/check_project.sh` passed from the root
+checkout (host tests, both firmware builds; `output/check_project_camera.log`).
 Production actions: with Austin's approval, created RTSPS `high`+`medium`
 shares on Project Camera (Protect at 192.168.1.1); nothing else on Protect.
 Moved the API key from `docs/protectkey.txt` (untracked) to ignored

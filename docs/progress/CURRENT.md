@@ -32,6 +32,11 @@ drops some host→robot writes under OTA load (recovered by rewinds; up to 161
 per update) — a bounded retry in the bridge would smooth throughput. No BLE
 pairing/encryption (application HMAC only; unauthenticated `Disarm` by design).
 
+**Test-area camera:** `./hop camera` (UniFi Protect "Project Camera") gives
+snapshots, recordings and telemetry-aligned frames (±0.05 s); `./hop link
+watch --camera` records beside telemetry. Images are private. The view was
+re-aimed during setup: confirm the trial spot is in frame. [Guide](../CAMERA.md).
+
 **Balance work carried forward:** fast stand-up failed twice
 (`bailout_angle_error`); the slow comparison later failed lowering
 (`lower_wrong_direction`). Review it and the
