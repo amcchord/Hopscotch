@@ -105,6 +105,8 @@ class CrossLanguageTests(unittest.TestCase):
         self.assertEqual(st.channels[15], p.CRSF_MIN + 1500)
         self.assertEqual((st.state_name, st.end_reason), ("BALANCING", "none"))
         self.assertEqual(st.to_dict()["boot_health_name"], "marked_valid")
+        self.assertEqual((st.posture_name, st.macro_name), ("balancing", "twirl"))
+        self.assertEqual(p.Status.unpack(v["Status"][:241]).posture_name, "off")   # robots before posture
         legacy = p.Status.unpack(v["Status"][:240])        # robots before the field
         self.assertEqual(legacy.boot_health, 0)
         self.assertEqual(st.pack(), v["Status"])

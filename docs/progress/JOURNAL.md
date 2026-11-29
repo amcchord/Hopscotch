@@ -35,6 +35,45 @@ Installed `784583e` (app1, `marked_valid`; app0 `9e468e7`). Battery
 Next: cancel (not drop) a laydown that faults before commit; then the drive
 ladder at 0.75 and 1.0.
 
+## 2026-11-28 — GX12 posture controls, macro buttons, robot screen (offline + radio card)
+
+Austin: SA a master arm/disarm, SD stand/lay with self-recovery (flat → stand
+up, fallen → self-right and retry), buttons 1–6 as macros (Jump, Flip, Twirl,
+…), sticks unchanged, a telemetry screen with a drawn robot, arm positions,
+battery, IMU and faults. Branch `codex/gx12-controls` (worktree session);
+[design](RADIO_CONTROLS.md).
+
+- Firmware (header-only, not installed): `src/posture.h` turns SD into an
+  intent (hop when flat, arm-lever self-right from its back, lower on the arms
+  when propped after a fault, quick laydown on SD off; 3 stand / 2 self-right
+  attempts, 1.5 s cool-down, GAVE UP until SD cycles, no new motion below
+  22 V). SA (CH9) arms both groups; SA off hard-aborts and disarms at once.
+  `src/macros.h`: six bounded, interruptible macros on CH3 with strict press
+  decoding (stable idle → one level → two ticks). `main.cpp` feeds posture
+  outputs to the existing balance/drive/arm controllers; balance code and
+  pilot constants untouched.
+- Telemetry: radio status 48 → 60 bytes (arm angles, posture, macro, rate,
+  attempts, result); link `Status.posture` (242 bytes) and capability
+  `POSTURE`. Host: `VirtualTransmitter` posture mode (`master_arm`, `stand`,
+  `macro()`), emulator runs the real posture controller (`--legacy-controls`),
+  `link_self_right.py` presses FLIP, `link_standup_trial.py` uses SD.
+- Radio card (authorized): `hop.lua` v4.0 installed (`hop.luac` removed);
+  `MODELS/model00.yml` CH3 = SW1–SW6 mix (was the unused left-stick
+  throttle), buttons momentary outside groups, SA/SD startup warnings
+  (`scripts/radio_model_controls.py`, CRLF kept). Backup with SHA-256s:
+  `artifacts/radio-backup-2026-11-28-gx12-controls/` (private). Compatible
+  with the installed robot firmware (same SA/SD channels; CH3 unused there).
+
+Verification: native posture/macro tests, Lua tests on desktop Lua and the
+retained 5.3.6 32-bit build, link emulator tests (posture and legacy);
+`check_project.sh` passed (140 Python tests, all natives, robot BLE and Wi-Fi
+builds, Core2 bridge build; example network header). `ci_local.sh` not run
+(nothing pushed). Not verified: the GX12
+parsing `SW1`–`SW6` mixer sources and screen/RF behaviour, any robot motion
+(no install, robot off and charging). Production: radio SD card writes only.
+Next: radio-only check, then install with Austin's go-ahead and run the
+hardware ladder in RADIO_CONTROLS.md.
+
 ## 2026-11-28 — Pushed; standing-drive groundwork (robot off, charging)
 
 Austin: commit and push everything; next is aggressive driving and arm motion

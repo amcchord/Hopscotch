@@ -41,16 +41,20 @@ and RC arbiter with simulated motors, balance, flash and OTA. A stand-up takes
 1 s of `tipping_up`, then `balancing`; a second execute tap lowers for 1 s;
 each run leaves a saved BAL2 log. Options: `--saved-log` (start with a run),
 `--drop-every N` (lose every Nth LogData/LiveSample notification),
-`--start-disconnected`. Simulate the GX12 with the emulator-only bridge
+`--start-disconnected`, `--legacy-controls` (firmware before posture). By
+default it runs the real posture state machine (`src/posture.h`) with
+simulated motion; the emulator-only `"tilt": -170` in the `sim` command places
+the idle robot on its back. Simulate the GX12 with the emulator-only bridge
 command `link.conn.bridge_command({"cmd": "sim", "radio_link": 1,
 "radio_drive": 0, "radio_arms": 0}, "log")`. Python code can use
 `hoptools.link.emulator.Emulator()` as a context manager (`emu.url`).
 
 ## Safety model
 
-- **The radio wins.** While the GX12 is linked, any change of either arm
-  switch (CH9 arms, CH10 drive) returns control to the radio and disarms
-  everything (`RcState` `revoked_radio_override`). Flick a switch to stop an agent.
+- **The radio wins.** While the GX12 is linked, any change of CH9 or CH10
+  (SA master arm, SD stand/lay on posture firmware; arms/drive switches before)
+  returns control to the radio and disarms everything (`RcState`
+  `revoked_radio_override`). Flick SA or SD to stop an agent.
 - **Core2 STOP** sends `Disarm` straight to the robot; no host involved. It
   then latches: the bridge refuses `RcTake` (bridge `error` event) until a
   person presses B on the Core2, so an agent cannot immediately retake control.
@@ -75,7 +79,14 @@ command `link.conn.bridge_command({"cmd": "sim", "radio_link": 1,
   `denied_radio_armed`, `denied_busy`, `denied_unauthorized`).
 - **Same rules as the radio.** The robot sees the virtual transmitter as a
   second GX12, so arming needs switches LOW before HIGH, and the trigger
-  channels keep their meaning. The helpers respect the firmware details:
+  channels keep their meaning. On posture firmware (HelloRsp capability
+  `POSTURE`, [controls](RADIO_CONTROLS.md)) `tx.arm()` raises the master switch
+  (both groups), `tx.stand_up()` turns SD on (the robot hops; `retry=True`
+  lets it recover and retry by itself, the default lowers SD after a failed
+  attempt), `tx.lower()` turns SD off (quick laydown), and
+  `tx.macro("twirl")` presses a macro button (CH3; raises `ControlDenied` if
+  the robot refuses it). `tx.posture` says which scheme is in use. On older
+  firmware the helpers use the CH7/CH11 rules below:
   CH11 (execute) held 3 s with arms disarmed enters calibration, so execute and
   CH12 are only pulsed and anything HIGH longer than 0.5 s is forced LOW; with
   CH7 high a single CH11 tap requests tip-up ~0.5 s later and a second tap

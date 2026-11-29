@@ -21,6 +21,7 @@
 #include "link_service.h"
 #include "rc_source.h"
 #include "boot_health.h"
+#include "posture.h"
 #include <esp_ota_ops.h>
 
 // ---------------------------------------------------------------------------
@@ -212,8 +213,17 @@ static bool     wifiConnected = false;
 static String   wifiIP = "0.0.0.0";
 
 // Previous arm switch states for edge detection
-static bool prevDriveArmSwitch  = false;
-static bool prevArmArmSwitch    = false;
+// GX12 control scheme (docs/RADIO_CONTROLS.md): SA (CH9) master arm, SD (CH10)
+// stand/lay intent, SW1-SW6 on CH3 macros. Posture owns the requests; the
+// balance controller still owns stand-up, balance and lowering.
+static bool prevMasterSwitch    = false;
+static posture::Controller postureCtrl;
+static posture::Output postureOut;
+static macros::Buttons macroButtons;
+static bool postureResetEdges = false;
+static bool armRefKnown = false;   // Forward reference recorded since boot (arm angles meaningful)
+static bool fwdRefValid = false;   // ... and it describes the floor pose (armed flat, or a floor home)
+static float yawRateDps = 0.0f;    // rotation about gravity, for TWIRL
 static bool prevCalTrigger      = false;
 static bool prevMoveTrigger     = false;
 
@@ -226,9 +236,6 @@ static constexpr uint32_t CAL_ENTRY_HOLD_MS = 3000;
 static bool  prevBalanceWasActive = false;
 static bool  prevBalanceTelemetryActive = false;
 
-// Double-tap detection for force-engage
-static uint32_t lastCalEdgeTime = 0;
-static bool     waitingForDoubleTap = false;
 
 // Fast task publishes the latest IMU sample for display attitude
 static RawImuData sharedImu = {};
@@ -995,7 +1002,8 @@ static void updateRcSource(uint32_t now) {
     linkRevokeOnDisarm = false;  // the revoke itself is complete
     if (rc.reset_edges) {
         rcRearmRequired = true;
-        waitingForDoubleTap = false;
+        macroButtons.reset();
+        postureResetEdges = true;
         prevCalTrigger = prevMoveTrigger = true;
         calHoldStart = 0;
         calHoldFired = false;
@@ -1306,6 +1314,23 @@ static radio_status::Snapshot radioSnapshot(uint32_t now, uint16_t sequence) {
         s.label = armCtrl.getStateString();
     }
     if (motorMgr.isArming()) { s.label = "ARMING"; s.phase = 2; }
+    // Posture names what the robot is doing (or waiting for) better than the
+    // group states once SA is on; calibration keeps its own label.
+    if (postureCtrl.state() != posture::State::Off && !armCtrl.isInCalMode() && !motorMgr.isArming())
+        s.label = postureCtrl.label();
+    if (armRefKnown) {
+        const float deg = 180.0f / 3.14159265f;
+        s.arm_left = deci((motorMgr.getMotor(MotorRole::ArmLeft).position - armCtrl.getForwardLeft()) * deg);
+        s.arm_right = deci(-(motorMgr.getMotor(MotorRole::ArmRight).position - armCtrl.getForwardRight()) * deg);
+    }
+    s.posture = static_cast<uint8_t>(postureCtrl.state());
+    s.macro = static_cast<uint8_t>(postureCtrl.macro());
+    s.posture_flags = postureCtrl.flags();
+    s.attempts = static_cast<uint8_t>((posture::MAX_STAND_ATTEMPTS << 4) | (postureCtrl.standAttempts() & 0x0F));
+    if (s.flags & ImuFresh) s.rate = deci(balanceCtrl.getGyroRate());
+    s.macro_last = static_cast<uint8_t>((static_cast<uint8_t>(postureCtrl.lastMacro()) << 4)
+                                        | (static_cast<uint8_t>(postureCtrl.lastResult()) & 0x0F));
+    s.posture_reason = static_cast<uint8_t>(postureCtrl.reason());
     return s;
 }
 
@@ -1364,6 +1389,8 @@ static void publishNetworkSnapshot(uint32_t now) {
     s.log_samples = static_cast<uint16_t>(balanceCtrl.logCount());
     s.log_available = savedLogAtBoot || balanceCtrl.logCount() > 0;
     s.boot_health = bootHealthCode.load();
+    s.posture = static_cast<uint8_t>((static_cast<uint8_t>(postureCtrl.state()) & 0x1F)
+                                     | (static_cast<uint8_t>(postureCtrl.macro()) << 5));
     s.rearm_required = rcRearmRequired; s.balance_active = balanceCtrl.isActive();
     s.saving_log = balanceCtrl.isLogPendingFlush(); s.maintenance = webUI.maintenance.busy();
     s.safe = maintenanceAllowed();
@@ -1413,7 +1440,6 @@ static void controlTick() {
         webUI.maintenance.service(safe, [](bool ota) {
             // Complete the interlock before granting flash access on core 0.
             rcRearmRequired = true;
-            waitingForDoubleTap = false;
             prevCalTrigger = prevMoveTrigger = true;
             calHoldStart = 0;
             calHoldFired = false;
@@ -1438,7 +1464,6 @@ static void controlTick() {
     }
     if (webUI.maintenance.granted()) {
         rcRearmRequired = true;
-        waitingForDoubleTap = false;
         prevCalTrigger = true;
         serviceWebDisarm();
         pollSerialCommands(); // Discard prohibited commands instead of deferring them.
@@ -1495,6 +1520,9 @@ static void controlTick() {
 
             if (motorMgr.armingJustCompletedArms() && motorMgr.isArmArmed()) {
                 armCtrl.setForwardReference();
+                armRefKnown = true;
+                // Arming "at Forward" is only the floor pose while lying flat.
+                fwdRefValid = fabsf(balanceCtrl.getTiltAngle()) <= posture::FLAT_DEG;
             }
             motorMgr.clearArmingCompleted();
             profRecord(PROF_CAN, prof_can);
@@ -1506,8 +1534,11 @@ static void controlTick() {
 
         float throttle_raw = rcNormalized(s.channel_map.throttle);
         float steering_raw = rcNormalized(s.channel_map.steering);
-        float drive_arm_sw = rcNormalized(s.channel_map.arm_disarm_drive);
-        float arm_arm_sw   = rcNormalized(s.channel_map.arm_disarm_arms);
+        // The persisted map keeps its legacy slot names: arm_disarm_arms (CH9)
+        // is SA, the master arm; arm_disarm_drive (CH10) is SD, the posture intent.
+        const bool masterNow = isSwitchActive(rcNormalized(s.channel_map.arm_disarm_arms));
+        const bool standNow  = isSwitchActive(rcNormalized(s.channel_map.arm_disarm_drive));
+        const uint16_t macroRaw = rcUseLink ? rcLinkCh[macros::CHANNEL] : crsfRx.getChannel(macros::CHANNEL);
 
         float arm_move_raw    = rcNormalized(s.channel_map.arm_trigger_home);
         float arm_speed_raw   = rcNormalized(CH_ARM_SPEED);
@@ -1560,69 +1591,103 @@ static void controlTick() {
         }
 
         // --- Balance controller: state machine at 50Hz (PD runs at 200Hz on Core 0) ---
-        float ch7_raw = rcNormalized(s.channel_map.arm_select_var);
-        bool ch7Active = isSwitchActive(ch7_raw);
-
         // Use complementary filter output from the fast balance task
         float rollDeg = balanceCtrl.getTiltAngle();
         float rollRateDps = balanceCtrl.getGyroRate();
+        if (ready) {
+            // Rotation about gravity (any body pose): gyro projected on the accel vector.
+            const float an = sqrtf(displayImu.accel_x * displayImu.accel_x + displayImu.accel_y * displayImu.accel_y
+                                   + displayImu.accel_z * displayImu.accel_z);
+            yawRateDps = an > 0.5f ? (displayImu.gyro_x * displayImu.accel_x + displayImu.gyro_y * displayImu.accel_y
+                                      + displayImu.gyro_z * displayImu.accel_z) / an : 0.0f;
+        }
 
-        // Double-tap vs single-tap Ch11 detection while Ch7 high
-        bool balanceWantsEdge = false;
-        if (ch7Active && !balanceCtrl.isActive()) {
-            if (calEdge) {
-                if (waitingForDoubleTap && (now - lastCalEdgeTime < 500)) {
-                    // Second tap within 500ms: force-engage
-                    Serial.println("[Main] Double-tap Ch11 detected -- force engage!");
-                    balanceCtrl.forceEngage();
-                    waitingForDoubleTap = false;
-                    calEdge = false;
-                } else {
-                    // First tap: wait to see if a second comes
-                    waitingForDoubleTap = true;
-                    lastCalEdgeTime = now;
-                }
-            }
-            // 500ms passed after single tap without second: fire normal tip-up
-            if (waitingForDoubleTap && !calEdge && (now - lastCalEdgeTime > 500)) {
-                balanceWantsEdge = true;
-                waitingForDoubleTap = false;
-                Serial.println("[Main] Single tap Ch11 -- tip-up requested");
-            }
-        } else {
-            waitingForDoubleTap = false;
+        // SA off disarms everything at once: hard abort first, never the soft
+        // "balance select off" return (the disarm below follows in this tick).
+        if (rcUp && !simEnabled && !masterNow && balanceCtrl.isActive()) {
+            balanceCtrl.hardAbort("master disarm (SA)");
         }
         // CH12 is a harmless, precisely timestamped test marker while
         // balance owns the arms. Press it immediately before a push/tap.
-        if (ch7Active && balanceCtrl.isActive() && moveEdge) {
+        if (balanceCtrl.isActive() && moveEdge) {
             balanceCtrl.markEvent();
         }
         // Link Marker/Note requests (same effect as `bal mark` / `bal note`).
         if (linkService.takeMarkerRequest() && balanceCtrl.isActive()) balanceCtrl.markEvent();
         char linkNote[64];
         if (linkService.takeNote(linkNote, sizeof(linkNote))) balanceCtrl.setLogNote(linkNote);
+
+        // --- Posture (SD intent, recovery, macros): requests for the controllers below ---
+        {
+            posture::Input pin;
+            pin.now_ms = now; pin.dt = dt;
+            pin.rc_ok = rcUp && !simEnabled;
+            pin.master = masterNow; pin.stand = standNow;
+            pin.reset_edges = postureResetEdges; postureResetEdges = false;
+            pin.rearm_required = rcRearmRequired;
+            pin.drive_armed = motorMgr.isDriveArmed(); pin.arms_armed = motorMgr.isArmArmed();
+            pin.arming = motorMgr.isArming();
+            bool motorsOk = true;
+            for (int i = 0; i < NUM_MOTORS; ++i) {
+                const auto& m = motorMgr.getMotor(i);
+                motorsOk = motorsOk && m.online && m.has_first_feedback && !m.has_fault
+                    && uint32_t(now - m.last_feedback_ms) <= 500;
+            }
+            pin.motors_ok = motorsOk;
+            const uint32_t imuSample = balanceCtrl.getImuSampleUs();
+            pin.imu_ok = imuSample && uint32_t(micros() - imuSample) <= BALANCE_IMU_STALE_US;
+            pin.volts_fresh = motorMgr.busVoltageFresh(now); pin.volts = motorMgr.getBusVoltage();
+            pin.balance = static_cast<uint8_t>(balanceCtrl.getState());
+            pin.tilt = rollDeg; pin.rate = rollRateDps; pin.yaw_rate = yawRateDps;
+            const auto& al = motorMgr.getMotor(MotorRole::ArmLeft);
+            const auto& ar = motorMgr.getMotor(MotorRole::ArmRight);
+            pin.arm_left = al.position; pin.arm_right = ar.position;
+            pin.torque_left = al.torque; pin.torque_right = ar.torque;
+            pin.fwd_left = armCtrl.getForwardLeft(); pin.fwd_right = armCtrl.getForwardRight();
+            pin.fwd_valid = fwdRefValid;
+            pin.throttle = throttle; pin.steering = steering;
+            pin.nudge = applyDeadband(arm_nudge_raw, deadband_norm);
+            pin.macro_press = macroButtons.update(now, macroRaw, rcUp && !simEnabled);
+            pin.macro_channel = macroButtons.present(now);
+            const posture::State before = postureCtrl.state();
+            postureOut = postureCtrl.update(pin);
+            if (postureCtrl.state() != before)
+                Serial.printf("[Posture] t=%lu %s -> %s (%s)\n", now, posture::stateName(before),
+                              posture::stateName(postureCtrl.state()), postureCtrl.label());
+            if (pin.macro_press)
+                Serial.printf("[Posture] t=%lu button %u: %s %s\n", now, pin.macro_press,
+                              macros::name(macros::fromButton(pin.macro_press)),
+                              postureCtrl.lastResult() == macros::Result::Refused ? postureCtrl.detail() : "started");
+        }
+
         uint32_t prof_bal = micros();
         // Explicit CH1/CH2 standing-drive mapping; never accept serial simulation
         // as pilot input. Link freshness is stricter than the global failsafe.
+        // Standing macros (TWIRL, WIGGLE) substitute their own bounded stick values.
         const bool pilotValid = !simEnabled && rcUp
-            && rcActiveAgeMs() <= BALANCE_PILOT_RC_FRESH_MS
-            && isSwitchActive(drive_arm_sw) && isSwitchActive(arm_arm_sw);
-        // A fresh CH11 edge while balancing requests a supported stand-down.
-        // Idle keeps the existing single/double-tap stand-up behavior.
-        const bool lowerEdge = calEdge && pilotValid && ch7Active
-            && balanceCtrl.getState() == BalanceState::Balancing;
-        balanceCtrl.update(rollDeg, rollRateDps, ch7Active, balanceWantsEdge || lowerEdge, dt,
-                           rcNormalized(DEFAULT_CH_THROTTLE),
-                           rcNormalized(DEFAULT_CH_STEERING), pilotValid,
-                           balance_math::fastTipSelected(rcNormalized(CH_FAST_TIP_UP)));
+            && rcActiveAgeMs() <= BALANCE_PILOT_RC_FRESH_MS && masterNow;
+        const float pilotForward = postureOut.pilot_inject ? postureOut.pilot_forward : rcNormalized(DEFAULT_CH_THROTTLE);
+        const float pilotTurn = postureOut.pilot_inject ? postureOut.pilot_turn : rcNormalized(DEFAULT_CH_STEERING);
+        balanceCtrl.update(rollDeg, rollRateDps, postureOut.balance_enable, postureOut.balance_request, dt,
+                           pilotForward, pilotTurn, pilotValid, postureOut.fast);
         profRecord(PROF_BAL, prof_bal);
         publishLinkTelemetry();
+        if (balanceCtrl.getState() == BalanceState::Balancing) fwdRefValid = true;  // floor home set it
+
+        // Posture-owned arm sequences (lever, lowering on the arms, macros) only
+        // while the balance controller is idle; it owns the override otherwise.
+        if (!balanceCtrl.isActive()) {
+            if (postureOut.arms_own) armCtrl.setOverrideTargets(postureOut.arm_left, postureOut.arm_right, postureOut.arm_speed);
+            else if (postureOut.arms_release) armCtrl.clearOverride();
+        }
 
         bool balanceDriving = balanceCtrl.isControllingDrive();
         bool balanceActive  = balanceCtrl.isActive();
+        const float groundThrottle = postureOut.ground_inject ? postureOut.ground_throttle : throttle;
+        const float groundSteering = postureOut.ground_inject ? postureOut.ground_steering : steering;
         const bool groundDriveAllowed = groundDriveGate.update(
-            balanceActive, waitingForDoubleTap || balanceWantsEdge,
-            simEnabled || rcUp, throttle, steering);
+            balanceActive, postureOut.ground_hold,
+            simEnabled || rcUp, groundThrottle, groundSteering);
 
         // If balance just released drive control, re-sync drive controller
         if (prevBalanceWasActive && !balanceDriving) {
@@ -1642,61 +1707,50 @@ static void controlTick() {
         }
 
         // 4. Arm/disarm (only from RC, not sim -- sim uses serial commands)
-        //    Level-based arming: while switch is active and not armed, keep
-        //    requesting arm (handles partial failures without re-toggle).
-        //    Unconditional disarm: always send stop on falling edge regardless
-        //    of armed state (fixes partial-arm leaving motors enabled).
-        bool driveSwNow = isSwitchActive(drive_arm_sw);
-        bool armSwNow   = isSwitchActive(arm_arm_sw);
-
+        //    SA (CH9) is the master switch for both groups. Level-based arming:
+        //    while it is on and a group is not armed, keep requesting (handles
+        //    partial failures without re-toggle). Unconditional disarm of every
+        //    motor when it turns off, regardless of armed state. SD (CH10) no
+        //    longer arms anything, but both must be seen off before arming.
+        //    Posture may hold the drive group disarmed (self-right: wheels free).
         if (rcUp && !simEnabled) {
-            if (!driveSwNow && !armSwNow) rcRearmRequired = false;
-            // Drive: level-based arm
-            if (driveSwNow && !rcRearmRequired && !balanceCtrl.isLogPendingFlush()) {
-                if (!motorMgr.isDriveArmed() && !motorMgr.isArmingDrive()) {
-                    Serial.printf("[Main] t=%lu DRIVE ARM requested via RC switch\n", now);
+            if (!masterNow && !standNow) rcRearmRequired = false;
+            const bool driveHeld = postureOut.drive_release;
+            if (masterNow && !rcRearmRequired && !balanceCtrl.isLogPendingFlush()) {
+                if (!driveHeld && !motorMgr.isDriveArmed() && !motorMgr.isArmingDrive()) {
+                    Serial.printf("[Main] t=%lu DRIVE ARM requested via SA\n", now);
                     motorMgr.requestArmDrive();
                 }
-            }
-            // Drive: unconditional disarm on falling edge
-            if (!driveSwNow && prevDriveArmSwitch) {
-                Serial.printf("[Main] t=%lu DRIVE DISARM requested via RC switch\n", now);
-                if (balanceCtrl.isActive()) {
-                    balanceCtrl.hardAbort("drive disarmed");
-                }
-                motorMgr.cancelArming();
-                driveCtrl.emergencyStop();
-                motorMgr.disarmDriveMotors();
-            }
-            // Drive: LEVEL-based safety guarantee. While the switch is low,
-            // any wheel still reporting motion gets stop commands re-sent
-            // (covers stop frames lost during CAN bus-off).
-            if (!driveSwNow) {
-                motorMgr.enforceDriveStopped(now);
-            }
-
-            // Arms: level-based arm
-            if (armSwNow && !rcRearmRequired && !balanceCtrl.isLogPendingFlush()) {
                 if (!motorMgr.isArmArmed() && !motorMgr.isArmingArms()) {
-                    Serial.printf("[Main] t=%lu ARMS ARM requested via RC switch (ensure arms at FORWARD)\n", now);
+                    Serial.printf("[Main] t=%lu ARMS ARM requested via SA (ensure arms at FORWARD)\n", now);
                     motorMgr.requestArmArms();
                 }
             }
-            // Arms: unconditional disarm on falling edge
-            if (!armSwNow && prevArmArmSwitch) {
-                Serial.printf("[Main] t=%lu ARMS DISARM requested via RC switch\n", now);
-                if (balanceCtrl.isActive()) {
-                    balanceCtrl.hardAbort("arms disarmed");
-                }
+            if (!masterNow && prevMasterSwitch) {
+                Serial.printf("[Main] t=%lu MASTER DISARM (SA): all motors\n", now);
+                if (balanceCtrl.isActive()) balanceCtrl.hardAbort("master disarm (SA)");
                 motorMgr.cancelArming();
+                driveCtrl.emergencyStop();
+                armCtrl.clearOverride();
                 armCtrl.holdPosition();
-                motorMgr.disarmArmMotors();
+                motorMgr.disarmAll();
+            }
+            // LEVEL-based safety guarantee. While SA is off, any wheel still
+            // reporting motion gets stop commands re-sent (covers stop frames
+            // lost during CAN bus-off).
+            if (!masterNow) {
+                motorMgr.enforceDriveStopped(now);
+            }
+            if (masterNow && driveHeld && (motorMgr.isDriveArmed() || motorMgr.isArmingDrive())) {
+                Serial.printf("[Main] t=%lu DRIVE released for posture (%s)\n", now, postureCtrl.label());
+                if (motorMgr.isArmingDrive()) motorMgr.cancelArming();
+                driveCtrl.emergencyStop();
+                motorMgr.disarmDriveMotors();
             }
         }
 
         if (!simEnabled) {
-            prevDriveArmSwitch = driveSwNow;
-            prevArmArmSwitch = armSwNow;
+            prevMasterSwitch = masterNow;
         }
 
         // 5. Signal loss failsafe (skip in sim mode -- sim provides its own input).
@@ -1725,11 +1779,12 @@ static void controlTick() {
             // 6. Drive control
             uint32_t prof_adrv = micros();
             if (motorMgr.isDriveArmed()) {
-                // Idle permits ground drive even with CH7 selected. A pending
-                // start, active balance/arm return, or held stick at handoff
-                // keeps the ground targets stopped.
-                driveCtrl.update(groundDriveAllowed ? throttle : 0.0f,
-                                 groundDriveAllowed ? steering : 0.0f, dt);
+                // Idle posture permits ground drive. A busy posture (stand-up,
+                // settling, lever, macro), active balance/arm return, or held
+                // stick at handoff keeps the ground targets stopped; ground
+                // macros substitute their own bounded stick values.
+                driveCtrl.update(groundDriveAllowed ? groundThrottle : 0.0f,
+                                 groundDriveAllowed ? groundSteering : 0.0f, dt);
             }
 
             // 7. Arm control (always called -- calibration works even when disarmed,

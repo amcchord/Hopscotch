@@ -61,7 +61,7 @@ void xQueueOverwrite(ProgressQueue* q, const OtaProgress* p) { q->value = *p; q-
 void xQueuePeek(ProgressQueue* q, OtaProgress* p, int) { *p = q->value; }
 CrsfReceiver crsfRx;
 HardwareSerial uart;
-bool eligible = true, rcRearmRequired = false, waitingForDoubleTap = true;
+bool eligible = true, rcRearmRequired = false;
 bool prevCalTrigger = false, prevMoveTrigger = false, calHoldFired = true;
 uint32_t calHoldStart = 90;
 float dbgThrottle = 1, dbgSteering = 1;
@@ -148,7 +148,7 @@ int main() {
         webUI.maintenance.release(); webUI._ota_request = nullptr;
         webUI._restart_ms = webUI._ota_size = webUI._ota_received = 0;
         queue = {}; Update = {}; eligible = true;
-        rcRearmRequired = false; waitingForDoubleTap = true;
+        rcRearmRequired = false;
         motionTicks = stopCalls = 0; fake_ms = 100;
         uart.end(); crsfRx.begin(uart, 1, 2, 420000);
     };
@@ -158,7 +158,7 @@ int main() {
     assert(webUI.maintenance.granted() && webUI.maintenance.ota() && motionTicks == 0);
     assert(upload.connection.rx_timeout == OTA_RX_TIMEOUT_S);
     assert(upload.connection.ack_timeout == OTA_ACK_TIMEOUT_MS && upload.connection.no_delay);
-    assert(!waitingForDoubleTap && prevCalTrigger && prevMoveTrigger && calHoldStart == 0);
+    assert(rcRearmRequired && prevCalTrigger && prevMoveTrigger && calHoldStart == 0);
     assert(!calHoldFired && dbgThrottle == 0 && dbgSteering == 0);
     auto p = webUI.otaProgress();
     assert(p.phase == OtaPhase::Receiving && p.received == 1024 && p.percent() == 25);

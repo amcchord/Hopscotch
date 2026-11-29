@@ -74,7 +74,7 @@ forwarded to the host.
 | `Hello` 0x01 | → | `Hello` | `HelloRsp` 0x81 |
 | `Auth` 0x02 | → | 32-byte HMAC | `Result` |
 | `Ping` 0x03 | → | host_ms, token | `Pong` 0x83 (+ robot_ms) |
-| `StatusReq` 0x10 | → | — | `Status` 0x90 (241 bytes; robots before `boot_health` send 240) |
+| `StatusReq` 0x10 | → | — | `Status` 0x90 (242 bytes; robots before `posture` send 241, before `boot_health` 240) |
 | `StreamCfg` 0x11 | → | status_hz (0–20), live_samples (0/1) | `Result`; then periodic `Status` / `LiveSample` |
 | `RcTake` 0x20 | → | — | `RcState` 0xA0 |
 | `RcRelease` 0x21 | → | — | `RcState`; disarms everything if the link was in control |
@@ -102,6 +102,11 @@ The robot treats link control as a second RC source carrying the same 16 CRSF
 channels as the GX12, so every existing arming rule, switch-low rearm, stand-up
 trigger, standing-drive mapping and failsafe applies unchanged. `HelloRsp`
 reports the robot's channel map; `hoptools.link.rc` names the controls.
+Capability `POSTURE` (128) marks the [GX12 posture scheme](RADIO_CONTROLS.md):
+the `arms_arm` slot (CH9) is then the master arm for both groups, the
+`drive_arm` slot (CH10) the stand/lay intent, and CH3 (fixed) the macro
+buttons; CH6/CH7/CH11 no longer start or lower anything. Without it the robot
+uses the earlier group switches, CH7 select and CH11 taps.
 
 - **Take control** only while both groups are disarmed, no motor is enabled,
   balance/maintenance/calibration/test/simulation are idle, the session is
@@ -117,8 +122,8 @@ reports the robot's channel map; `hoptools.link.rc` names the controls.
   1 s, BLE disconnect, a new session (`Hello` from any host, or lost
   authentication), `RcRelease` (it wins over an `RcTake` in the same control
   tick), `Disarm`, USB/web disarm, or **radio override** — while the radio is linked, any change of either radio arm switch
-  (CH9/CH10) hands control back to the radio. Flick an arm switch on the GX12 to
-  stop an agent. While balance is active, a staleness/disconnect/new-session
+  (CH9/CH10: SA or SD) hands control back to the radio. Flick SA or SD on the
+  GX12 to stop an agent. While balance is active, a staleness/disconnect/new-session
   revoke waits until the laydown leaves it idle (the link counts as down
   meanwhile, so a new session cannot drive); release, disarm and radio override
   never wait.
@@ -129,7 +134,9 @@ reports the robot's channel map; `hoptools.link.rc` names the controls.
 `Status` mirrors the Wi-Fi status snapshot (arming, RC source and freshness,
 balance state, tilt/rate/setpoint, power, six motors, channels, timing) and
 ends with `boot_health` (0 unknown, 1 valid, 2 pending_verify, 3 marked_valid,
-4 rolling_back, 5 rollback_failed); receivers accept shorter or longer payloads.
+4 rolling_back, 5 rollback_failed) and `posture` (bits 0–4 the posture state,
+bits 5–7 the active macro; 0 from robots without `POSTURE`); receivers accept
+shorter or longer payloads.
 `LiveSample` carries the exact 240-byte `BalanceSample` record that the robot
 stores for the saved run, so live and saved telemetry share one decoder
 (`hoptools.telemetry.schema.decode_sample`). Indices restart at each

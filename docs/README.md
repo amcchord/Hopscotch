@@ -14,6 +14,7 @@ Read [WORKBOOK](../WORKBOOK.md) and [CURRENT](progress/CURRENT.md) first.
 | Telemetry format, decoder and standardized history | [TELEMETRY_FORMAT](TELEMETRY_FORMAT.md), [dataset](../telemetry/README.md) |
 | Physical trial workflow | [BALANCE_TESTING](BALANCE_TESTING.md) |
 | Current lowering policy | [V13](BALANCE_LOWER_V13_2026-09.md) |
+| GX12 controls (SA master arm, SD stand/lay, macro buttons) | [RADIO_CONTROLS](RADIO_CONTROLS.md) |
 | GX12 display and protocol | [RADIO_TELEMETRY](RADIO_TELEMETRY.md), [radio README](../radio/README.md) |
 | Latest work / durable constraints | [JOURNAL](progress/JOURNAL.md), [DECISIONS](progress/DECISIONS.md) |
 | Past releases and investigations | [Historical index](archive/README.md) |

@@ -44,7 +44,7 @@ io={
 local function newApp()
   local app=loadRadio()
   app.run(0)
-  for _=1,5 do app.run(EVT_VIRTUAL_NEXT) end
+  for _=1,6 do app.run(EVT_VIRTUAL_NEXT) end
   assert(contains("LOG OFF"));return app
 end
 local app=newApp();assert(opens==0)

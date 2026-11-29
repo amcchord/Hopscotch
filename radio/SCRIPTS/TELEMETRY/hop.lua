@@ -1,11 +1,13 @@
 -- Hopscotch / GX12 / EdgeTX 2.11, 128x64 monochrome. Receive-only telemetry.
 -- No model writes, channel overrides, CRSF commands, or safety decisions.
 -- Roller / ENTER changes pages; hold ENTER on Diagnostics for optional SD logging.
+-- Controls (robot firmware with posture): SA arm all, SD stand/lay, SW1-6 macros.
 local LIVE_TTL = 150 -- getTime() units: 10 ms. Show HOLD after 1.5 seconds.
 local STATUS_TTL = 300 -- Arming/motion become unknown after three seconds.
 local VALUE_TTL = 500 -- Numeric/text readings bridge gaps for five seconds.
 local HAPTIC = true -- one pulse on loss/fault transition, rate limited
-local page, pages = 1, 6
+local LOW_VOLTS = 22.0 -- project battery stop (resting)
+local page, pages = 1, 7
 local status, detail, lastSequence, received, incompatible
 local everLive, wasLive, wasFault, lastBuzz = false, false, false, -1000
 local sensorIds, sensorUnits, sensors, quantities, events = {}, {}, {}, {}, {}
@@ -17,7 +19,24 @@ local nextDiscover, nextSample = 0, 0
 local names = {"FM", "RxBt", "Curr", "Roll", "Ptch", "RQly", "TQly", "1RSS", "TPWR", "tx-voltage"}
 local motions = {[0]="NONE", [1]="FORWARD", [2]="CENTER", [3]="BACKWARD", [4]="JUMP", [256]="BALANCE"}
 local roles = {"FR", "BR", "BL", "FL", "LA", "RA"}
+-- src/posture.h State IDs and src/macros.h IDs/results (stable, append only).
+local postures = {[0]="OFF","ARMING","READY","STAND UP","BALANCE","LAY DOWN","SETTLE",
+  "SELF-RIGHT","ON ARMS","FLIP","MACRO","ON BACK","BLOCKED","GAVE UP"}
+local macroNames = {"JUMP","FLIP","TWIRL","WAVE","WIGGLE","PUSH-UPS"}
+local results = {"DONE","REFUSED","STICKS","TILT","UNSAFE","STALL","TIMEOUT","FELL","SD"}
+local DOT = DOTTED or SOLID
 local function has(value, bit) return math.floor(value / bit) % 2 == 1 end
+local function abs(v) return v < 0 and -v or v end
+local function round(v) return math.floor(v + 0.5) end
+-- Bhaskara sine (error < 0.002); the GX12's math library has no trigonometry.
+local function sind(deg)
+  deg = deg % 360
+  local sign = 1
+  if deg >= 180 then deg, sign = deg - 180, -1 end
+  local p = deg * (180 - deg)
+  return sign * 4 * p / (40500 - p)
+end
+local function cosd(deg) return sind(deg + 90) end
 local function age(now, before)
   if before == nil or now < before then return 1e9 end
   return now - before
@@ -39,12 +58,13 @@ local function held(cache, key)
   return entry and age(getTime(),entry.time) > 50 and reading(cache,key) ~= nil
 end
 local function u16(d, i) return d[i] * 256 + d[i+1] end
-local function signed(d, i)
+local function s16(d, i, scale)
   local n = u16(d, i)
   if n == 32768 then return nil end
   if n > 32767 then n = n - 65536 end
-  return n / 100
+  return n / scale
 end
+local function signed(d, i) return s16(d, i, 100) end
 local function str(d, first, last)
   local s = ""
   for i = first, last do
@@ -79,14 +99,29 @@ local function decode(command, d, now)
     online=d[15], faults=d[16], enabled=d[17], temp=d[18], tilt=signed(d,19),
     error=signed(d,21), volts=u16(d,23)/10, amps=u16(d,25)/10, inner=u16(d,27),
     capabilities=u16(d,29), cal=d[31], progress=d[32], label=str(d,33,48)}
+  -- Pose/posture block (robot capability bit 8): arm angles, posture, macros.
+  if #d >= 60 and has(new.capabilities,8) and d[53] <= 31 then
+    new.pose = {left=s16(d,49,10), right=s16(d,51,10), posture=d[53], macro=d[54],
+      flags=d[55], used=d[56] % 16, limit=math.floor(d[56] / 16), rate=s16(d,57,10),
+      lastMacro=math.floor(d[59] / 16), lastResult=d[59] % 16, reason=d[60]}
+  end
   if not status or new.label ~= status.label then event(new.label, now) end
   if status then
     if has(new.flags,1) ~= has(status.flags,1) then event(has(new.flags,1) and "DRIVE ARMED" or "DRIVE DISARMED", now) end
     if has(new.flags,2) ~= has(status.flags,2) then event(has(new.flags,2) and "ARMS ARMED" or "ARMS DISARMED", now) end
+    local old, p = status.pose, new.pose
+    if p and p.lastMacro > 0 and p.lastResult > 0 and (not old or old.lastMacro ~= p.lastMacro or old.lastResult ~= p.lastResult) then
+      event((macroNames[p.lastMacro] or "MACRO").." "..(results[p.lastResult] or "?"), now)
+    end
   end
   if has(new.flags,256) then
     remember(quantities,"tilt",new.tilt,now)
     remember(quantities,"error",new.error,now)
+    if new.pose then remember(quantities,"rate",new.pose.rate,now) end
+  end
+  if new.pose then
+    remember(quantities,"armL",new.pose.left,now)
+    remember(quantities,"armR",new.pose.right,now)
   end
   if has(new.flags,1024) then remember(quantities,"volts",new.volts,now) end
   if has(new.flags,2048) then remember(quantities,"amps",new.amps,now) end
@@ -205,7 +240,8 @@ local function background()
   end
   sample(now)
   local current = live(now)
-  local fault = current and (status.faults ~= 0 or status.inner ~= 0 or not has(status.flags,16))
+  local fault = current and (status.faults ~= 0 or status.inner ~= 0 or not has(status.flags,16)
+    or (status.pose ~= nil and status.pose.posture == 13))
   if wasLive and not current then event("ROBOT DATA LOST", now); buzz(now) end
   if everLive and current and not wasLive then event("ROBOT DATA BACK", now) end
   if current and fault and not wasFault then buzz(now) end
@@ -228,28 +264,36 @@ local function basicAngle(key)
   local unit = sensorUnits[key] == 21 or sensorUnits[key] == 20
   return value(v,"%+.1f",unit and "deg" or "")..(held(sensors,key) and "*" or "")
 end
-local function title(name, now)
-  lcd.drawFilledRectangle(0,0,128,9)
-  text(1,1,name, SMLSIZE+INVERS)
-  local badge = live(now) and "LIVE" or (available(now) and "HOLD" or (status and "OLD" or "BASIC"))
-  if incompatible then badge = "VER?" end
-  text(91,1,badge, SMLSIZE+INVERS)
-  text(117,1,tostring(page), SMLSIZE+INVERS)
-end
 local function headline()
   if status.faults ~= 0 then return "MOTOR FAULT" end
   if not has(status.flags,16) then return "RC INPUT LOST" end
   if status.inner ~= 0 then return "BALANCE FAULT" end
   if has(status.flags,512) then return "SIM / TEST MODE" end
-  if has(status.flags,64) then return "RESET ARM SWITCHES" end
+  if has(status.flags,64) and not status.pose then return "RESET ARM SWITCHES" end
   if has(status.flags,128) then return "SAVING RUN" end
   if status.online ~= 63 then return "MOTOR OFFLINE" end
   if not has(status.flags,256) then return "IMU STALE" end
   if status.mode > 3 then return "MODE " .. status.mode end
+  -- Why posture is holding still beats the battery warning (the volts show "!").
+  if status.pose and (status.pose.posture == 12 or status.pose.posture == 13) and status.label ~= "" then return status.label end
+  local v = reading(quantities,"volts")
+  if v and v < LOW_VOLTS then return "LOW BATTERY" end
   return status.label ~= "" and status.label or "ROBOT STATUS"
+end
+local function title(name, now)
+  lcd.drawFilledRectangle(0,0,128,9)
+  text(1,1,string.sub(name,1,17), SMLSIZE+INVERS)
+  local badge = live(now) and "LIVE" or (available(now) and "HOLD" or (status and "OLD" or "BASIC"))
+  if incompatible then badge = "VER?" end
+  text(91,1,badge, SMLSIZE+INVERS)
+  text(117,1,tostring(page), SMLSIZE+INVERS)
 end
 local function armState(armed, arming)
   if has(status.flags,arming) then return "WAIT" end
+  return has(status.flags,armed) and "ON" or "OFF"
+end
+local function armShort(armed, arming)
+  if has(status.flags,arming) then return "WT" end
   return has(status.flags,armed) and "ON" or "OFF"
 end
 local function motor(index)
@@ -258,39 +302,86 @@ local function motor(index)
   if not has(status.online,bit) then return "---" end
   return has(status.enabled,bit) and "ON" or "OFF"
 end
-local function robot()
-  -- Top view, matching the chassis motor roles (left in drawing = robot left).
-  lcd.drawRectangle(12,27,18,20)
-  lcd.drawLine(21,41,21,30,SOLID,FORCE)
-  lcd.drawLine(21,30,18,34,SOLID,FORCE)
-  lcd.drawLine(21,30,24,34,SOLID,FORCE)
-  local positions = {{32,27},{32,41},{3,41},{3,27},{12,49},{25,49}}
-  for i,p in ipairs(positions) do
-    lcd.drawRectangle(p[1],p[2],7,6)
-    local m = motor(i)
-    if m == "ON" then lcd.drawFilledRectangle(p[1]+1,p[2]+1,5,4)
-    elseif m == "FLT" then
-      lcd.drawLine(p[1],p[2],p[1]+6,p[2]+5,SOLID,FORCE)
-      lcd.drawLine(p[1]+6,p[2],p[1],p[2]+5,SOLID,FORCE)
-    elseif m == "---" then text(p[1]+2,p[2],"?",SMLSIZE) end
+-- Side view, front (paddle end) to the right: body, wheels and both arms at
+-- their reported angles, rotated by the body tilt and resting on the floor.
+-- Left arm: solid with a cross-bar paddle. Right arm: dotted, square paddle.
+local FLOOR, AREA = 59, 61
+local function robot(tilt, armL, armR)
+  local t = tilt or 0
+  local ax, ay = cosd(t), -sind(t)           -- body axis on screen (y down)
+  local nx, ny = -sind(t), -cosd(t)          -- body top
+  local function at(a, n) return a*ax + n*nx, a*ay + n*ny end
+  local pts = {}
+  pts[1] = {at(0,0)}; pts[2] = {at(26,0)}; pts[3] = {at(26,8)}; pts[4] = {at(0,8)}
+  local function arm(angle, sx, sy)
+    if angle == nil then return sx + ax*4, sy + ay*4 end
+    return sx + 17*(ax*cosd(angle) + nx*sind(angle)), sy + 17*(ay*cosd(angle) + ny*sind(angle))
   end
+  local sx, sy = at(26,4)
+  local lx, ly = arm(armL, sx, sy)
+  local rx, ry = arm(armR, sx, sy)
+  pts[5] = {lx, ly}; pts[6] = {rx, ry}
+  -- Wheels hang 2 px below the axle line.
+  local w1x, w1y = at(3,-2); local w2x, w2y = at(23,-2)
+  pts[7] = {w1x, w1y}; pts[8] = {w2x, w2y}
+  local minx, maxx, maxy = 1e9, -1e9, -1e9
+  for _, p in ipairs(pts) do
+    minx = math.min(minx, p[1]); maxx = math.max(maxx, p[1]); maxy = math.max(maxy, p[2] + 2)
+  end
+  local dx, dy = AREA/2 - (minx + maxx)/2, FLOOR - maxy
+  local function X(v) return math.max(0, math.min(AREA, round(v + dx))) end
+  local function Y(v) return math.max(10, math.min(FLOOR, round(v + dy))) end
+  local function seg(a, b, pattern) lcd.drawLine(X(a[1]),Y(a[2]),X(b[1]),Y(b[2]),pattern or SOLID,FORCE) end
+  lcd.drawLine(0,FLOOR+1,AREA,FLOOR+1,SOLID,FORCE)
+  seg(pts[1],pts[2]); seg(pts[2],pts[3]); seg(pts[3],pts[4]); seg(pts[4],pts[1])
+  for i = 7, 8 do lcd.drawFilledRectangle(math.max(0,X(pts[i][1])-2),math.max(10,Y(pts[i][2])-2),5,5) end
+  local s = {sx, sy}
+  seg(s, pts[5])
+  seg(s, pts[6], DOT)
+  -- Paddles: a short bar across the left tip, a filled square on the right.
+  local px, py = nx*2, ny*2
+  if armL ~= nil then seg({lx - px, ly - py}, {lx + px, ly + py}) end
+  if armR ~= nil then lcd.drawFilledRectangle(math.max(0,X(rx)-1),math.max(10,Y(ry)-1),3,3) end
+end
+local function sdState(p)
+  if has(p.flags,4) then return "SD CYCLE" end
+  return has(p.flags,1) and "SD STAND" or "SD LAY"
+end
+local function bottom()
+  local p = status.pose
+  if not p then return "M:"..(motions[status.motion] or tostring(status.motion)) end
+  if p.macro > 0 then return "M:"..(macroNames[p.macro] or tostring(p.macro)) end
+  if p.posture == 3 or p.posture == 6 or p.posture == 13 then return "TRY "..p.used.."/"..p.limit end
+  if p.lastMacro > 0 and p.lastResult > 0 then
+    return string.sub((macroNames[p.lastMacro] or "?").." "..(results[p.lastResult] or "?"),1,12)
+  end
+  return "LQ "..measurement(sensors,"RQly","%.0f","%")
 end
 local function home()
-  text(0,12,headline(),SMLSIZE)
-  if status.progress <= 100 then text(106,12,tostring(status.progress).."%") end
-  robot()
-  text(47,24,measurement(quantities,"volts","%.1f","V"),MIDSIZE)
-  text(47,39,"DRIVE "..armState(1,4))
-  text(47,48,"ARMS  "..armState(2,8))
-  text(0,57,"LQ "..measurement(sensors,"RQly","%.0f","%"))
-  text(48,57,"M:"..(motions[status.motion] or tostring(status.motion)))
+  local p = status.pose
+  robot(reading(quantities,"tilt"), reading(quantities,"armL"), reading(quantities,"armR"))
+  local v = reading(quantities,"volts")
+  text(64,11,measurement(quantities,"volts","%.1f","V")..((v and v < LOW_VOLTS) and "!" or ""),MIDSIZE)
+  text(64,25,"T "..measurement(quantities,"tilt","%+.0f","deg"))
+  text(64,33,"IMU "..(has(status.flags,256) and "OK" or "STALE"))
+  if p then
+    text(64,41,"D:"..armShort(1,4).." A:"..armShort(2,8))
+    text(64,49,sdState(p))
+  else
+    text(64,41,"DRIVE "..armState(1,4))
+    text(64,49,"ARMS  "..armState(2,8))
+  end
+  text(64,57,bottom())
+  if status.progress <= 100 then text(44,11,tostring(status.progress).."%") end
 end
 local function health()
-  text(0,12,"TILT "..measurement(quantities,"tilt","%+.1f","deg"))
-  text(0,22,"ERROR "..measurement(quantities,"error","%+.1f","deg"))
-  text(0,32,"MOTOR IQ "..measurement(quantities,"amps","%.1f","A"))
-  text(0,42,"MAX TEMP "..measurement(quantities,"temp","%.0f","C"))
-  text(0,52,"IMU "..(has(status.flags,256) and "LIVE" or "STALE").." FAULT "..string.format("%04X",status.inner))
+  text(0,11,"TILT "..measurement(quantities,"tilt","%+.1f","deg"))
+  text(0,18,"ERROR "..measurement(quantities,"error","%+.1f","deg"))
+  text(0,25,"RATE "..measurement(quantities,"rate","%+.0f","deg/s"))
+  text(0,32,"ARMS L"..measurement(quantities,"armL","%+.0f","").." R"..measurement(quantities,"armR","%+.0f","").." deg")
+  text(0,39,"MOTOR IQ "..measurement(quantities,"amps","%.1f","A"))
+  text(0,46,"MAX TEMP "..measurement(quantities,"temp","%.0f","C"))
+  text(0,54,"IMU "..(has(status.flags,256) and "LIVE" or "STALE").." FAULT "..string.format("%04X",status.inner))
 end
 local function motors()
   text(0,12,"MOTOR STATE  MOTOR STATE")
@@ -300,6 +391,32 @@ local function motors()
     text(68,24+row*10,roles[b].."  "..motor(b))
   end
   text(0,57,"ON=enabled  ---=lost")
+end
+-- Which macros can start now (firmware decides; this mirrors its rules).
+local function usable(p, i)
+  if not p then return false end
+  if p.posture == 2 and not has(p.flags,1) then return true end      -- ready, SD off
+  if p.posture == 4 then return i == 3 or i == 5 end                 -- balancing
+  if p.posture == 11 then return i == 2 end                          -- on its back
+  return false
+end
+local function controls(now)
+  local p = available(now) and status and status.pose or nil
+  local arm = p and (has(p.flags,2) and "SA ARM" or "SA SAFE") or "SA arm all"
+  text(0,11,arm)
+  text(52,11,p and sdState(p) or "SD stand/lay")
+  for i=1,6 do
+    local x, y = (i <= 3) and 0 or 66, 20 + ((i-1) % 3) * 8
+    text(x,y,i.." "..macroNames[i],usable(p,i) and SMLSIZE+INVERS or SMLSIZE)
+  end
+  if p then
+    local last = p.lastMacro > 0 and ((macroNames[p.lastMacro] or "?").." "..(results[p.lastResult] or "")) or "none"
+    text(0,46,"LAST "..last)
+    text(0,55,has(p.flags,16) and ("NOW "..(postures[p.posture] or tostring(p.posture))) or "BUTTONS? UPDATE MODEL")
+  else
+    text(0,46,"Inverse = available now")
+    text(0,55,status and "Robot lacks posture" or "Need robot status")
+  end
 end
 local function history(now)
   if detail and detail.ended ~= 0 and detail.reason ~= "" then
@@ -364,17 +481,17 @@ local function dataAge(time)
   return a < 99900 and string.format("%.1fs",a/100) or "--"
 end
 local function diagnostics()
-  text(0,12,"LUA v3.1  LOG "..log.state)
+  text(0,12,"LUA v4.0  LOG "..log.state)
   text(0,22,string.format("RX %d  HS %d",math.min(diag.rx,99999),math.min(diag.status,99999)))
   text(0,32,"Status age "..dataAge(received))
   text(0,42,"FM "..dataAge(sensors.FM and sensors.FM.time).." V "..dataAge(sensors.RxBt and sensors.RxBt.time))
   text(0,54,(log.state=="ERROR" or log.state=="LIMIT") and "Log stopped; reload Lua" or "Hold ENTER: toggle SD log")
 end
-local titles = {"HOPSCOTCH", "POSE + POWER", "SIX MOTORS", "RUN + EVENTS", "RADIO LINK", "DIAGNOSTICS"}
+local titles = {"HOPSCOTCH", "POSE + POWER", "SIX MOTORS", "CONTROLS", "RUN + EVENTS", "RADIO LINK", "DIAGNOSTICS"}
 local function isEvent(e, constant) return constant ~= nil and e == constant end
 local function run(e)
   background()
-  if page == 6 and isEvent(e,EVT_VIRTUAL_ENTER_LONG) then
+  if page == pages and isEvent(e,EVT_VIRTUAL_ENTER_LONG) then
     if killEvents then killEvents(e) end -- consume release; do not change page
     toggleLog(getTime())
     e = 0
@@ -383,10 +500,11 @@ local function run(e)
   if isEvent(e,EVT_VIRTUAL_PREV) then page = (page + pages - 2) % pages + 1 end
   local now = getTime()
   lcd.clear()
-  title(titles[page],now)
-  if page == 6 then diagnostics()
-  elseif page == 5 then radio()
-  elseif page == 4 then history(now)
+  title(page == 1 and available(now) and headline() or titles[page],now)
+  if page == 7 then diagnostics()
+  elseif page == 6 then radio()
+  elseif page == 5 then history(now)
+  elseif page == 4 then controls(now)
   elseif not available(now) then unavailable(now)
   elseif page == 1 then home()
   elseif page == 2 then health()

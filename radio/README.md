@@ -1,49 +1,58 @@
-# Hopscotch radio display
+# Hopscotch radio display and model
 
-Copy `SCRIPTS/TELEMETRY/hop.lua` to the matching radio-storage path after reviewing
-the installation instructions in [the radio audit and design](../docs/RADIO_TELEMETRY.md).
-Select `hop` in a spare model telemetry screen. Existing button/channel mappings
-and the original Values screen remain intact.
+Target: GX12, 128×64 monochrome, EdgeTX 2.11 API. Two pieces live on the radio:
 
-Target: GX12, 128×64 monochrome, EdgeTX 2.11 API. Roller / ENTER advances pages;
-long RTN leaves telemetry. There are no command, mixer, or settings writes.
-Haptics can be disabled by setting `HAPTIC = false` near the top of the script.
+- `SCRIPTS/TELEMETRY/hop.lua` (**v4.0**), a receive-only telemetry screen. Select
+  `hop` in a model telemetry screen (already selected in screen 2 of `RM-GX12`).
+- The model mapping for the [posture controls](../docs/RADIO_CONTROLS.md): SA
+  master arm (CH9), SD stand/lay (CH10), buttons SW1–SW6 encoded on CH3, SA/SD
+  startup warnings. `scripts/radio_model_controls.py check|apply` reproduces it
+  on `MODELS/model00.yml`; the model file itself stays on the radio and in
+  private backups, never in Git.
 
-Use **v3.1 or newer** (shown on Diagnostics). v3 crashed on the GX12 because
-monochrome EdgeTX omits the `table` library; v3.1 removes those calls. Tests now
-restrict production code to the monochrome API environment, including logging.
+Roller / ENTER advances pages; long RTN leaves telemetry. The script never
+writes model data or channels and sends no commands. Haptics can be disabled
+with `HAPTIC = false` near the top.
 
-Readings hold their last valid value for five seconds to bridge intermittent
-telemetry. Robot status shows HOLD after 1.5 seconds without a new packet and
-UNKNOWN after three seconds. Received fault/arming changes remain immediate.
-An asterisk marks a held reading. Sampling every 50 ms avoids missing EdgeTX's
-short fresh-value window. All six pages have distinct Basic content; motor
-details stay unknown until structured robot status actually arrives.
-When updating, remove the radio-generated `hop.luac` so the radio recompiles the
-new `hop.lua`; never install bytecode compiled on the computer.
+| Page | Content |
+|---:|---|
+| 1 HOPSCOTCH | Side view of the robot: body tilted as measured, both arms at their angles (left solid with a bar paddle, right dotted with a square paddle) on the floor line. Battery (`!` below 22 V), tilt, IMU, armed groups (`D:` drive, `A:` arms, `WT` arming), SD stand/lay, active macro or retry count. Title: faults first, then the robot's posture label |
+| 2 POSE + POWER | Tilt, error, rate, arm angles, motor IQ, max temperature, IMU / balance fault |
+| 3 SIX MOTORS | Enabled / off / fault / lost per motor |
+| 4 CONTROLS | SA/SD state, the six buttons (inverse = usable now), last macro result, posture state; BUTTONS? UPDATE MODEL when the robot never sees the CH3 idle level |
+| 5 RUN + EVENTS | Last run end reason, recent changes (labels, arming, macro results) |
+| 6 RADIO LINK | LQ, RSSI, power, TX battery |
+| 7 DIAGNOSTICS | Version, packet counts and ages; hold ENTER to toggle 1 Hz CSV logging to `/LOGS` (off at load, 600 rows max) |
 
-Page 6 is Diagnostics. Logging starts OFF; hold ENTER there to toggle a 1 Hz
-CSV recording under the existing `/LOGS` directory. It records sensor freshness,
-ages and packet counts, stops after 600 rows per script load, and stops on I/O
-errors. Files are appended and closed after each row. Reboot/reload leaves
-logging off again. The update needs only this Lua file; no model edits.
+Monochrome EdgeTX omits the `table` library and its `math` has no
+trigonometry: the drawing uses its own sine approximation. Tests restrict
+production code to that environment (`tests/radio/edgetx_mono.lua`).
 
-Basic telemetry uses standard sensors (FM, attitude and power, arming unknown).
-Full pages require receipt of matching structured robot packets. Basic alone
-does not identify the firmware version; the RF transport may be the missing
-piece. No firmware upload is part of copying this script.
+Readings hold their last valid value for five seconds (an asterisk marks a
+held value); robot status shows HOLD after 1.5 s without a new packet and
+ROBOT DATA LOST after 3 s. Fault, arming and IMU flags are immediate. Robots
+without the pose block (48-byte status) still show the earlier drive/arms
+lines; Basic pages work from standard sensors alone.
 
-The installed [Wi-Fi/OTA robot release](../docs/progress/CURRENT.md) includes
-structured radio telemetry for separate arming, motor health, pose, motion and
-last-run status. The Lua script was installed on the GX12; its actual over-air
-display and RF compatibility still need a disarmed hardware check. Basic
-FM/voltage fallback remains available for older robot firmware.
+## Updating the radio
 
-Update the **robot** with the [OTA procedure](../docs/WIFI_OTA.md#update-the-firmware).
-Copying this script updates only the **radio display**, and robot OTA does not
-update the radio's storage. Do not distribute host-compiled Lua bytecode.
-For live LAN monitoring and complete saved balance logs, use the
-[Wi-Fi dashboard and download helper](../docs/WIFI_OTA.md#live-telemetry-and-saved-runs).
+Robot OTA does not touch the radio. With the GX12 in USB storage mode
+(`/Volumes/NO NAME`):
 
-Protocol and future motion-catalogue design: [RADIO_TELEMETRY.md](../docs/RADIO_TELEMETRY.md).
-Host tests: `bash scripts/check_radio_telemetry.sh`.
+1. Back up every file you change to a private, ignored location (for
+   example `artifacts/radio-backup-<date>/`, with SHA-256s).
+2. Copy `SCRIPTS/TELEMETRY/hop.lua` to the card and delete the radio-generated
+   `hop.luac` so the radio recompiles it. Never install bytecode compiled on
+   the computer.
+3. Model: `scripts/radio_model_controls.py apply <card>/MODELS/model00.yml out.yml`,
+   review the diff (CRLF line endings are kept), copy `out.yml` over the card
+   file, then `check` it. Compare against newer radio edits first.
+4. Eject the volume. On the radio: check the SA/SD startup warning and page 4.
+
+2026-11-28: v4.0 and the model mapping were installed (backup
+`artifacts/radio-backup-2026-11-28-gx12-controls/`, local index in
+`artifacts/README.md`). Not yet checked on the radio's screen or over RF.
+
+Host tests: `bash scripts/check_radio_telemetry.sh` (C++-encoded fixtures fed to
+the production Lua; `HOP_LUA_BIN` / `HOP_LUAC_BIN` select a Lua 5.3 32-bit
+build like EdgeTX's). Protocol and history: [RADIO_TELEMETRY.md](../docs/RADIO_TELEMETRY.md).

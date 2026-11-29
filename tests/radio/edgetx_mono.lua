@@ -22,7 +22,7 @@ return function(path)
   local allowed = {}
   for _,name in ipairs({"getTime","getFieldInfo","getSourceValue","getDateTime",
     "crossfireTelemetryPop","playHaptic","killEvents","lcd","model",
-    "crossfireTelemetryPush","SMLSIZE","MIDSIZE","INVERS","SOLID","FORCE",
+    "crossfireTelemetryPush","SMLSIZE","MIDSIZE","INVERS","SOLID","DOTTED","FORCE",
     "EVT_VIRTUAL_NEXT","EVT_VIRTUAL_PREV","EVT_VIRTUAL_ENTER","EVT_VIRTUAL_ENTER_LONG"}) do
     allowed[name] = true
   end

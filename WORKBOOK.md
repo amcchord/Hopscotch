@@ -16,13 +16,14 @@ while balancing, tested in closed loop over the Bluetooth link.
 | --- | --- |
 | Stand-up, balance, lowering | `src/balance_controller.*`, `balance_tip_up.h`, `balance_lower.h`, `balance_math.h`, `balance_pilot.h` |
 | Drive, motors, RC | `src/drive_controller.*`, `motor_manager.*`, `robstride.*`, `crsf.*`, `main.cpp` |
+| GX12 controls: SA master, SD stand/lay, recovery, macro buttons | `src/posture.h`, `src/macros.h`, [design](docs/RADIO_CONTROLS.md) |
 | Bluetooth link (robot) | `src/link_service.*` (NimBLE), `link_session.*` (portable protocol), `rc_source.h` (radio vs agent), [protocol](docs/LINK_PROTOCOL.md) |
 | Core2 bridge firmware | `controller/` ([README](controller/README.md)); shared header `lib/hoplink/` |
 | Host tools / agent API | `./hop`, `hoptools/link/` (`RobotLink`, `VirtualTransmitter`), [agent testing](docs/AGENT_TESTING.md) |
 | Telemetry | `src/balance_telemetry.h` (record), `hoptools/telemetry/` (decoder), `telemetry/CATALOG.md` (all past runs), [format](docs/TELEMETRY_FORMAT.md) |
 | Test-area camera (UniFi Protect) | `./hop camera`, `hoptools/camera/`, [camera guide](docs/CAMERA.md); images are private |
 | OTA (`./hop ota --via ble`), boot rollback; Wi-Fi fallback build + dashboard | `src/web_server.*`, `boot_health.h`, `network_safety.h`, `data/network.html`, `scripts/robot_wifi.py`, [OTA guide](docs/WIFI_OTA.md) |
-| Radio display | `radio/SCRIPTS/TELEMETRY/hop.lua`, [radio guide](radio/README.md) |
+| Radio display and model | `radio/SCRIPTS/TELEMETRY/hop.lua`, `scripts/radio_model_controls.py`, [radio guide](radio/README.md) |
 | Architecture and hardware | [Firmware reference](docs/FIRMWARE.md), [protocol detail](docs/PROJECT.md) |
 
 The 200 Hz balance task and control owner run on core 1; Wi-Fi, Bluetooth and

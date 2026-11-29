@@ -9,6 +9,10 @@
 //   output/link_emulator --port 0 --token test-token      # prints "LISTENING <port>"
 //
 // Emulator-only bridge command for tests: {"cmd":"sim","radio_link":1,"radio_drive":0,"radio_arms":0}
+// ("tilt":-170 places the idle robot on its back). By default the controls are
+// the posture scheme (src/posture.h, the real state machine runs here): CH9
+// master arm, CH10 stand/lay intent, CH3 macro buttons. --legacy-controls
+// emulates robots before posture (CH9/CH10 group arming, CH7 select + CH11 tap).
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -32,6 +36,7 @@
 #include "hoplink.h"
 #include "link_session.h"
 #include "link_status.h"
+#include "posture.h"
 #include "rc_source.h"
 
 using namespace hoplink;
@@ -51,6 +56,7 @@ struct Options {
     int drop_every = 0;          // drop every Nth bulk frame (LogData / LiveSample)
     bool start_connected = true;
     bool saved_log = false;      // create a saved run at startup
+    bool legacy = false;         // robots before the posture control scheme
 };
 
 // Channel indices match firmware defaults (src/config.h, 0-based).
@@ -80,7 +86,8 @@ public:
     void identity(HelloRsp& r) override {
         r.telemetry_schema = BALANCE_LOG_SCHEMA_VERSION;
         r.sample_size = sizeof(BalanceSample);
-        r.capabilities = CAP_STATUS | CAP_LIVE_SAMPLES | CAP_RC_CONTROL | CAP_LOG_DOWNLOAD | CAP_OTA | CAP_BOOT_HEALTH;
+        r.capabilities = CAP_STATUS | CAP_LIVE_SAMPLES | CAP_RC_CONTROL | CAP_LOG_DOWNLOAD | CAP_OTA | CAP_BOOT_HEALTH
+                       | (_opt.legacy ? 0 : CAP_POSTURE);
         copyText(r.firmware, sizeof(r.firmware), "hopscotch-emu");
         copyText(r.git_sha, sizeof(r.git_sha), "emulator");
         snprintf(r.build, sizeof(r.build), "%s %.5s", __DATE__, __TIME__);   // fits char[20]
@@ -101,7 +108,10 @@ public:
         s.safe = !_drive && !_arms && _state == 0 && !_ota;
         s.maintenance = _ota;
         s.balance_state_id = _state;
-        s.tilt = _tilt; s.rate = 0; s.setpoint = _state == 2 ? 90.0f : 0.0f;
+        s.tilt = _tilt; s.rate = _rate; s.setpoint = _state == 2 ? 90.0f : 0.0f;
+        if (!_opt.legacy)
+            s.posture = static_cast<uint8_t>((static_cast<uint8_t>(_posture.state()) & 0x1F)
+                                             | (static_cast<uint8_t>(_posture.macro()) << 5));
         s.voltage = 24.1f; s.current = (_drive || _arms) ? 1.2f : 0.1f; s.voltage_fresh = s.current_fresh = true;
         s.log_available = !_saved.empty();
         s.log_samples = static_cast<uint16_t>(_samples.size());
@@ -114,7 +124,8 @@ public:
         for (int i = 0; i < 6; ++i) {
             s.motors[i].id = ids[i]; s.motors[i].online = true;
             s.motors[i].enabled = i < 4 ? _drive : _arms;
-            s.motors[i].pos = _wheel_pos * (i % 2 ? -1.f : 1.f); s.motors[i].temp = 31.5f; s.motors[i].age_ms = 4;
+            s.motors[i].pos = i < 4 ? _wheel_pos * (i % 2 ? -1.f : 1.f) : (i == 4 ? _arm_l : _arm_r);
+            s.motors[i].temp = 31.5f; s.motors[i].age_ms = 4;
         }
         link_status::fromSnapshot(s, false, 210000, out);
         return true;
@@ -182,7 +193,9 @@ public:
         _slot ^= 1; _ota = false; _boot_ms = ::nowMs(); _drive = _arms = false; _rearm = true;
         _state = 0; _live.clear(); _events.clear(); reboot_requested = false;
         _arb = rc_source::Arbiter(); mailbox.publishState(RcSource::Radio, RcReason::None);
+        _posture = posture::Controller(); _buttons = macros::Buttons(); _tilt = 0; _arm_l = _arm_r = 0;
     }
+    void setTilt(float tilt) { if (_state == 0) _tilt = tilt; }
 
     // ---- simulated control task (called every 20 ms) --------------------
     void tick() {
@@ -218,6 +231,15 @@ public:
             _channels[CH_ARMS] = radio_arms ? CRSF_MAX : CRSF_MIN;
         }
         _active_up = link ? age <= RC_FRAME_TIMEOUT_MS : radio_link;
+        const float previous_tilt = _tilt;
+        if (!_opt.legacy) {
+            tickPosture(now, out.reset_edges, link);
+            float d = _tilt - previous_tilt;
+            if (d > 180) d -= 360;
+            if (d < -180) d += 360;
+            _rate = d / 0.02f;
+            return;
+        }
         const bool drive_sw = high(_channels[CH_DRIVE]), arms_sw = high(_channels[CH_ARMS]);
         const bool exec = high(_channels[CH_EXEC]), mark = high(_channels[CH_MARK]), select = high(_channels[CH_SELECT]);
         if (out.reset_edges) { _prev_drive = drive_sw; _prev_arms = arms_sw; _prev_exec = exec; _prev_mark = mark; }
@@ -243,6 +265,76 @@ public:
     }
 
 private:
+    static float deadband(float v) { return std::fabs(v) < 0.061f ? 0.0f : v; }
+    static float toward(float v, float goal, float step) {
+        return std::fabs(goal - v) <= step ? goal : v + (goal > v ? step : -step);
+    }
+    // The real posture state machine with simulated motors, balance and poses.
+    void tickPosture(uint32_t now, bool reset_edges, bool link) {
+        const bool master = high(_channels[CH_ARMS]), stand = high(_channels[CH_DRIVE]);
+        const bool mark = high(_channels[CH_MARK]);
+        if (reset_edges) { _prev_master = master; _prev_mark = mark; _buttons.reset(); }
+        posture::Input in;
+        in.now_ms = now; in.dt = 0.02f;
+        in.rc_ok = _active_up && !_ota;
+        in.master = master; in.stand = stand; in.reset_edges = reset_edges;
+        in.rearm_required = _rearm;
+        in.drive_armed = _drive; in.arms_armed = _arms;
+        in.motors_ok = in.imu_ok = in.volts_fresh = true; in.volts = 24.1f;
+        in.balance = _state; in.tilt = _tilt; in.rate = _rate; in.yaw_rate = _yaw_rate;
+        in.arm_left = _arm_l; in.arm_right = _arm_r; in.torque_left = in.torque_right = 0.3f;
+        in.fwd_valid = true;
+        in.throttle = deadband(rc_source::normalize(_channels[CH_THROTTLE]));
+        in.steering = deadband(rc_source::normalize(_channels[CH_STEER]));
+        in.nudge = deadband(rc_source::normalize(_channels[CH_NUDGE]));
+        in.macro_press = _buttons.update(now, _channels[macros::CHANNEL], _active_up);
+        in.macro_channel = _buttons.present(now);
+        const posture::State before = _posture.state();
+        const posture::Output po = _posture.update(in);
+        if (_active_up && !_ota) {
+            if (!master && !stand) _rearm = false;
+            if (master && !_rearm) { _arms = true; if (!po.drive_release) _drive = true; }
+            if (!master && _prev_master) { if (_state) endRun("master disarm (SA)"); _drive = _arms = false; _rearm = true; }
+            if (po.drive_release) _drive = false;
+            if (mark && !_prev_mark && _state) marker();
+        } else if (_state) {
+            endRun(link ? "BLE RC loss" : "CRSF link loss");
+        }
+        _prev_master = master; _prev_mark = mark;
+        if (_state && !po.balance_enable) endRun("balance switch off");
+        if (po.balance_request) {
+            if (_state == 0 && _drive && _arms && std::fabs(_tilt) <= 12.0f) startRun(now, _note.c_str());
+            else if (_state == 2) { _state = 4; _phase_ms = now; }
+        }
+        if (_state == 1 && now - _phase_ms > 1000) { _state = 2; _phase_ms = now; }
+        if (_state == 4 && now - _phase_ms > 1000) endRun("lowered");
+        if (_state) sample(now);
+        // Arms follow posture targets while balance is idle.
+        if (!_state && po.arms_own) {
+            const float step = std::fmin(po.arm_speed, 6.0f) * 0.02f;
+            _arm_l = toward(_arm_l, po.arm_left, step);
+            _arm_r = toward(_arm_r, po.arm_right, step);
+        }
+        // Lever kinematics: the body follows the arm lever, then drops.
+        const posture::State st = _posture.state();
+        if (st != before && (st == posture::State::SelfRighting || st == posture::State::Flipping)) {
+            _lever_base = _arm_l; _landed = false;
+        }
+        if (!_state && !_landed && st == posture::State::SelfRighting && _posture.flags() & posture::F_ARMS_OWNED) {
+            const float n = _arm_l - _lever_base;
+            // Compressed in time (the robot needs ~2.4 rad): lands at 1.2 rad.
+            if (n >= 1.2f) { _landed = true; _tilt = 2.0f; }
+            else { const float u = 190.0f - std::fmin(100.0f, n / 1.1f * 82.0f); _tilt = u > 180 ? u - 360 : u; }
+        } else if (!_state && !_landed && st == posture::State::Flipping) {
+            const float n = _lever_base - _arm_l;
+            if (n >= 1.0f) { _landed = true; _tilt = -172.0f; }   // the robot: ~2.0 rad
+            else _tilt = std::fmin(78.0f, n / 0.9f * 78.0f);
+        }
+        _yaw_rate = po.ground_inject ? po.ground_steering * 200.0f : (po.pilot_inject ? po.pilot_turn * 150.0f : 0.0f);
+        const float thr = po.ground_inject ? po.ground_throttle : rc_source::normalize(_channels[CH_THROTTLE]);
+        _wheel_pos += _drive && !po.ground_hold ? thr * 0.2f : 0.0f;
+    }
+
     void pushEvent(RunEventKind kind, const char* text) {
         RunEventMsg e{};
         e.kind = static_cast<uint8_t>(kind); e.marker = _marker; e.run_id = _run_id; e.uptime_ms = ::nowMs();
@@ -271,6 +363,7 @@ private:
     }
     void endRun(const char* reason) {
         if (!_state && _samples.empty()) return;
+        if (!_opt.legacy && _state) _tilt = 0.5f;   // lowered, or fell flat
         _state = 0; _end_reason = reason;
         BalanceLogFileHeader h{};
         h.magic = BALANCE_LOG_MAGIC; h.schema_version = BALANCE_LOG_SCHEMA_VERSION;
@@ -302,7 +395,11 @@ private:
     uint32_t _link_rx = 0;
     bool _link_have = false;
     bool _drive = false, _arms = false, _rearm = true, _active_up = false, _ota = false, _disarm_pending = false;
-    bool _prev_drive = false, _prev_arms = false, _prev_exec = false, _prev_mark = false;
+    bool _prev_drive = false, _prev_arms = false, _prev_exec = false, _prev_mark = false, _prev_master = false;
+    posture::Controller _posture;
+    macros::Buttons _buttons;
+    float _rate = 0, _yaw_rate = 0, _arm_l = 0, _arm_r = 0, _lever_base = 0;
+    bool _landed = false;
     uint8_t _state = 0;
     uint16_t _marker = 0;
     uint32_t _seq = 0, _phase_ms = 0, _run_start = 0, _run_id = 0, _boot_ms = 0;
@@ -384,7 +481,8 @@ int main(int argc, char** argv) {
         else if (a == "--drop-every" && i + 1 < argc) opt.drop_every = std::atoi(argv[++i]);
         else if (a == "--start-disconnected") opt.start_connected = false;
         else if (a == "--saved-log") opt.saved_log = true;
-        else { fprintf(stderr, "usage: %s [--port N] [--token T] [--drop-every N] [--start-disconnected] [--saved-log]\n", argv[0]); return 2; }
+        else if (a == "--legacy-controls") opt.legacy = true;
+        else { fprintf(stderr, "usage: %s [--port N] [--token T] [--drop-every N] [--start-disconnected] [--saved-log] [--legacy-controls]\n", argv[0]); return 2; }
     }
     std::signal(SIGINT, [](int) { stop = 1; });
     std::signal(SIGTERM, [](int) { stop = 1; });
@@ -470,6 +568,7 @@ int main(int argc, char** argv) {
                     robot.radio_link = jsonInt(cmd, "radio_link", robot.radio_link) != 0;
                     robot.radio_drive = jsonInt(cmd, "radio_drive", robot.radio_drive) != 0;
                     robot.radio_arms = jsonInt(cmd, "radio_arms", robot.radio_arms) != 0;
+                    if (cmd.find("\"tilt\"") != std::string::npos) robot.setTilt(static_cast<float>(jsonInt(cmd, "tilt", 0)));
                     tx.json("{\"evt\":\"log\",\"msg\":\"sim updated\"}");
                 } else tx.json("{\"evt\":\"error\",\"msg\":\"unknown command\"}");
             }

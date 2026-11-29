@@ -118,7 +118,10 @@ def cmd_link_status(args: argparse.Namespace) -> int:
                 f"{'authenticated' if link.authenticated else 'NOT authenticated (status only)'}",
                 f"bridge  {(link.bridge_info or {}).get('fw', '?')} {(link.bridge_info or {}).get('version', '')}  "
                 f"BLE {bridge.get('state')}  rssi {bridge.get('rssi', '?')}  mtu {bridge.get('mtu', '?')}",
-                f"state   {d['balance_state_name']}  rc {d['rc_source_name']} age {status.rc_age_ms} ms  "
+                f"state   {d['balance_state_name']}"
+                + (f" posture {d['posture_name']}" + (f" macro {d['macro_name']}" if d['macro_name'] != 'none' else "")
+                   if h.capabilities & P.Capability.POSTURE else "")
+                + f"  rc {d['rc_source_name']} age {status.rc_age_ms} ms  "
                 f"tilt {status.tilt:.1f}  rate {status.rate:.1f}  setpoint {status.setpoint:.1f}  "
                 f"{status.voltage:.2f} V {status.current:.2f} A  end_reason {status.end_reason!r}",
                 f"flags   {' '.join(d['flag_names']) or '-'}",
@@ -172,7 +175,7 @@ def cmd_link_watch(args: argparse.Namespace) -> int:
                         print(json.dumps(status_json(s), default=_json_default))
                     else:
                         d = s.to_dict()
-                        print(f"status  {d['balance_state_name']:<10} tilt {s.tilt:7.2f}  rate {s.rate:7.2f}  "
+                        print(f"status  {d['balance_state_name']:<10} {d['posture_name']:<13} tilt {s.tilt:7.2f}  rate {s.rate:7.2f}  "
                               f"{s.voltage:5.2f} V  rc {d['rc_source_name']} {s.rc_age_ms} ms  "
                               f"[{' '.join(d['flag_names'])}]")
                 for e in link.events.drain():
