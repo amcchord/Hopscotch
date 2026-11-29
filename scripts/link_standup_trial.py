@@ -203,8 +203,10 @@ def main() -> int:
             # walked down. A backward fall (tilt past ~85 deg) must never be
             # "recovered": on 2026-11-28 that nudge rolled the robot onto its back.
             lean = st.tilt - flat_tilt
-            if (st.balance_state == 0 and st.has(F.ARM_ARMED) and 15 < lean < 75
-                    and abs(st.rate) < 5):
+            l_now, r_now = arm_positions(st)
+            deployed = 0.5 * ((forward[0] - l_now) - (forward[1] - r_now))   # >0: catch arms out front
+            if (st.balance_state == 0 and st.has(F.ARM_ARMED) and abs(st.rate) < 5
+                    and (15 < lean < 75 or (15 < lean < 88 and deployed > 1.0))):
                 rec.note("recovering arms to floor")
                 result["recovery"] = recover_to_floor(link, tx, forward, flat_tilt)
             elif st.balance_state == 0 and lean > 10:
