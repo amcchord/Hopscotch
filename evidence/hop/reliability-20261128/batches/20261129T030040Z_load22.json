@@ -12,7 +12,7 @@
     "fast": true,
     "hold_s": 8.0,
     "start_volts": 22.84,
-    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030040Z_load22-1",
+    "dir": "output/camera/20261129T030040Z_load22-1",
     "stand_up_s": 4.04,
     "held_s": 8.3,
     "forward_ref": [
@@ -22,7 +22,7 @@
     "lowered": true,
     "end_reason": "lower_complete",
     "end_volts": 22.84,
-    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030040Z_load22-1/run.bal",
+    "bal": "output/camera/20261129T030040Z_load22-1/run.bal",
     "samples": 1170
    },
    "samples": 1170,
@@ -47,7 +47,7 @@
     "fast": true,
     "hold_s": 8.0,
     "start_volts": 22.84,
-    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030127Z_load22-2",
+    "dir": "output/camera/20261129T030127Z_load22-2",
     "stand_up_s": 3.6,
     "held_s": 8.2,
     "forward_ref": [
@@ -57,7 +57,7 @@
     "lowered": true,
     "end_reason": "lower_complete",
     "end_volts": 22.84,
-    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030127Z_load22-2/run.bal",
+    "bal": "output/camera/20261129T030127Z_load22-2/run.bal",
     "samples": 1150
    },
    "samples": 1150,
@@ -82,7 +82,7 @@
     "fast": true,
     "hold_s": 8.0,
     "start_volts": 22.84,
-    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030218Z_load22-3",
+    "dir": "output/camera/20261129T030218Z_load22-3",
     "stand_up_s": 3.7,
     "held_s": 8.2,
     "forward_ref": [
@@ -92,7 +92,7 @@
     "lowered": true,
     "end_reason": "lower_complete",
     "end_volts": 22.81,
-    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030218Z_load22-3/run.bal",
+    "bal": "output/camera/20261129T030218Z_load22-3/run.bal",
     "samples": 1136
    },
    "samples": 1136,
@@ -117,7 +117,7 @@
     "fast": true,
     "hold_s": 8.0,
     "start_volts": 22.81,
-    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030310Z_load22-4",
+    "dir": "output/camera/20261129T030310Z_load22-4",
     "stand_up_s": 3.9,
     "held_s": 8.4,
     "forward_ref": [
@@ -133,7 +133,7 @@
     },
     "end_reason": "lower_wrong_direction",
     "end_volts": 22.81,
-    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030310Z_load22-4/run.bal",
+    "bal": "output/camera/20261129T030310Z_load22-4/run.bal",
     "samples": 655
    },
    "samples": 655,
@@ -158,7 +158,7 @@
     "fast": true,
     "hold_s": 8.0,
     "start_volts": 22.81,
-    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030400Z_load22-5",
+    "dir": "output/camera/20261129T030400Z_load22-5",
     "stand_up_s": 3.58,
     "held_s": 8.3,
     "forward_ref": [
@@ -168,7 +168,7 @@
     "lowered": true,
     "end_reason": "lower_complete",
     "end_volts": 22.81,
-    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030400Z_load22-5/run.bal",
+    "bal": "output/camera/20261129T030400Z_load22-5/run.bal",
     "samples": 1154
    },
    "samples": 1154,
@@ -193,7 +193,7 @@
     "fast": true,
     "hold_s": 8.0,
     "start_volts": 22.81,
-    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030448Z_load22-6",
+    "dir": "output/camera/20261129T030448Z_load22-6",
     "stand_up_s": 3.63,
     "held_s": 8.2,
     "forward_ref": [
@@ -203,7 +203,7 @@
     "lowered": true,
     "end_reason": "lower_complete",
     "end_volts": 22.81,
-    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T030448Z_load22-6/run.bal",
+    "bal": "output/camera/20261129T030448Z_load22-6/run.bal",
     "samples": 1151
    },
    "samples": 1151,

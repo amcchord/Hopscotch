@@ -103,6 +103,9 @@ def main() -> int:
 
     def save() -> None:
         ok = [t for t in trials if t.get("success")]
+        for t in trials:
+            for key in ("dir_abs", "bal_abs"):
+                t.get("trial", {}).pop(key, None)
         summary = dict(label=args.label, fast=not args.normal, fast_lower=args.fast_lower, hold=args.hold, trials=trials,
                        successes=len(ok), attempts=len(trials),
                        mean_t_settled=round(sum(t["t_settled"] for t in ok) / len(ok), 2) if ok else None)
@@ -134,8 +137,12 @@ def main() -> int:
         proc = subprocess.run(cmd, capture_output=True, text=True)
         last = [l for l in proc.stdout.splitlines() if l.startswith("{")]
         info = json.loads(last[-1]) if last else dict(error=proc.stdout[-500:] + proc.stderr[-500:])
+        for key in ("dir", "bal"):            # keep summaries free of local absolute paths
+            if isinstance(info.get(key), str) and info[key].startswith(str(ROOT)):
+                info[key + "_abs"] = info[key]
+                info[key] = str(Path(info[key]).relative_to(ROOT))
         trial = dict(n=n, label=label, start_volts=s["volts"], trial=info)
-        bal = info.get("bal")
+        bal = info.get("bal_abs") or info.get("bal")
         if bal and Path(bal).exists() and info.get("samples", 0) > 50 and not info.get("stand_up_error", "").startswith("tip-up refused"):
             trial.update(score(Path(bal)))
         else:

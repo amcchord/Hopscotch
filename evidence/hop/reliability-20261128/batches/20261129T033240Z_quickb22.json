@@ -13,7 +13,7 @@
     "fast": true,
     "hold_s": 8.0,
     "start_volts": 22.63,
-    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T033241Z_quickb22-1",
+    "dir": "output/camera/20261129T033241Z_quickb22-1",
     "stand_up_s": 3.63,
     "held_s": 8.1,
     "forward_ref": [
@@ -23,7 +23,7 @@
     "lowered": true,
     "end_reason": "lower_complete",
     "end_volts": 22.6,
-    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T033241Z_quickb22-1/run.bal",
+    "bal": "output/camera/20261129T033241Z_quickb22-1/run.bal",
     "samples": 762
    },
    "samples": 762,
@@ -48,7 +48,7 @@
     "fast": true,
     "hold_s": 8.0,
     "start_volts": 22.6,
-    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T033318Z_quickb22-2",
+    "dir": "output/camera/20261129T033318Z_quickb22-2",
     "stand_up_s": 3.53,
     "held_s": 8.1,
     "forward_ref": [
@@ -58,7 +58,7 @@
     "lowered": true,
     "end_reason": "lower_complete",
     "end_volts": 22.6,
-    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T033318Z_quickb22-2/run.bal",
+    "bal": "output/camera/20261129T033318Z_quickb22-2/run.bal",
     "samples": 763
    },
    "samples": 763,
@@ -83,7 +83,7 @@
     "fast": true,
     "hold_s": 8.0,
     "start_volts": 22.6,
-    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T033353Z_quickb22-3",
+    "dir": "output/camera/20261129T033353Z_quickb22-3",
     "stand_up_s": 3.7,
     "held_s": 8.2,
     "forward_ref": [
@@ -93,7 +93,7 @@
     "lowered": true,
     "end_reason": "lower_complete",
     "end_volts": 22.6,
-    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T033353Z_quickb22-3/run.bal",
+    "bal": "output/camera/20261129T033353Z_quickb22-3/run.bal",
     "samples": 766
    },
    "samples": 766,
@@ -118,7 +118,7 @@
     "fast": true,
     "hold_s": 8.0,
     "start_volts": 22.6,
-    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T033428Z_quickb22-4",
+    "dir": "output/camera/20261129T033428Z_quickb22-4",
     "stand_up_s": 3.63,
     "held_s": 8.2,
     "forward_ref": [
@@ -128,7 +128,7 @@
     "lowered": true,
     "end_reason": "lower_complete",
     "end_volts": 22.6,
-    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T033428Z_quickb22-4/run.bal",
+    "bal": "output/camera/20261129T033428Z_quickb22-4/run.bal",
     "samples": 773
    },
    "samples": 773,
