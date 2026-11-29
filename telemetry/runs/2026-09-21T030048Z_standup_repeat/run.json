@@ -62,7 +62,7 @@
    "bit12: lowering forward catch v2",
    "bit13: lowering forward catch v3",
    "bit14: CH6 fast tip-up (pilot_flags 128 marks a fast run)",
-   "bit15: lowering forward catch v4+ (schema 5-13 select v5-v13 policy text)"
+   "bit15: lowering forward catch v4+ (schema 5-14 select v5-v14 policy text)"
   ],
   "sample_size_bytes": 240,
   "build_date": "Sep 20 2026",
