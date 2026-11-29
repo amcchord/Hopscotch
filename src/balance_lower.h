@@ -58,6 +58,7 @@ struct LowerConfig {
     // Hardware health stays immediate; operator input may lapse this long,
     // inside the 300 ms link-loss failsafe that hard-aborts balance anyway.
     uint32_t operator_stale_ms = 200;
+    uint32_t prepare_rate_ms = 40;   // two 50 Hz ticks beyond the preparation rate limits
     float flat_angle = 5, flat_rate = 5;
     uint32_t calm_ms = 500, contact_ms = 80, flat_ms = 600;
     uint32_t stop_timeout_ms = 14000, prepare_timeout_ms = 2000;
@@ -164,7 +165,13 @@ public:
             // the body target at the measured starting tilt instead of moving
             // it 4.46 degrees backward with the old arm schedule. Advance
             // promptly and hand off while moving; do not wait upright at rest.
-            if (in.tilt > _prepare_tilt+1.5f || in.rate > 15 || in.rate < -35 || std::fabs(in.error) > 5
+            // v14: the 6 ms lowering rate filter carries arm/wheel vibration
+            // (2026-11-28 trial 5: -29, -24, -6, +15.1 deg/s in 60 ms). A rate
+            // limit must hold for c.prepare_rate_ms; a real backward excursion
+            // is still caught at once by the tilt check, as are error/wheels.
+            _prepare_rate_ms = (in.rate > 15 || in.rate < -35) ? _prepare_rate_ms+dt*1000 : 0;
+            if (in.tilt > _prepare_tilt+1.5f || _prepare_rate_ms+.01f >= c.prepare_rate_ms
+                || std::fabs(in.error) > 5
                 || std::fabs(in.wheel_left) > 6 || std::fabs(in.wheel_right) > 6) {
                 fail("lower_prepare_disturbed"); break;
             }
@@ -377,7 +384,7 @@ private:
     float _return_blend = 0;
     bool _committed = false, _supported = false, _left_touched = false, _right_touched = false, _catch_started = false;
     float _left = 0, _right = 0, _sign_left = 0, _sign_right = 0, _wheel_command = 0;
-    float _wheel_opposite_ms = 0, _wheel_over_ms = 0, _operator_stale_ms = 0;
+    float _wheel_opposite_ms = 0, _wheel_over_ms = 0, _operator_stale_ms = 0, _prepare_rate_ms = 0;
     float _confirm_ms = 0, _progress_tilt = 0, _support_lost_ms = 0;
     float _prepare_tilt = 0, _launch_tilt = 0, _peak_fall_rate = 0;
     float _touch_left = 0, _touch_right = 0, _impact_min_tilt = 0;
