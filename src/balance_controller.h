@@ -270,6 +270,7 @@ private:
     float _flat_tilt = 0.0f;          // lying-flat reading at this tip-up's floor home
     bool _flat_tilt_valid = false;
     float _pilot_lapse_ms = 0.0f;
+    float _signal_calm_ms = 0.0f;   // settled stand time, gates the signal-loss laydown
     balance_math::FloorHomeInput floorHomeInput() const;
     void beginTipTrajectory(bool fast_tip);
     float _arm_left_target  = 0.0f;

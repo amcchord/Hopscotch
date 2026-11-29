@@ -426,6 +426,14 @@ static constexpr float BALANCE_RECOIL_MULTIPLIER = 2.0f;
 // Signal loss while standing (2026-11-28): the pilot ramps the request to
 // zero and balance holds; still no fresh input after this long -> quick laydown.
 static constexpr float BALANCE_SIGNAL_LOSS_LOWER_MS = 1000.0f;
+// ...and only from a settled stand (sigloss-1: a laydown 0.24 s after the stop
+// vibrated past the preparation rate limit and dropped the robot). Calm: zero
+// request, both wheels, balance error and body rate small, for this long.
+static constexpr float BALANCE_SIGNAL_LOSS_CALM_MS = 1000.0f;
+static constexpr float BALANCE_SIGNAL_LOSS_CALM_WHEEL = 0.4f;  // rad/s, each rear wheel
+static constexpr float BALANCE_SIGNAL_LOSS_CALM_ERR = 1.0f;    // deg
+static constexpr float BALANCE_SIGNAL_LOSS_CALM_RATE = 4.0f;   // deg/s
+static constexpr float BALANCE_SIGNAL_LOSS_FORCE_MS = 5000.0f; // never settles: lay down anyway
 static constexpr float BALANCE_PILOT_DEADBAND = 0.06f;
 static constexpr float BALANCE_PILOT_MAX_VEL = 20.0f;
 static constexpr float BALANCE_PILOT_MAX_TURN = 4.5f;
