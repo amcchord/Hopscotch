@@ -1,0 +1,3 @@
+bal_20261129T013737Z_ble_v14e_trial6_lowered.bal: homing 0.30s, arms move at 0.42s, balancing at 9.20s (capture 85.3 deg), settled 1.12s after; first 3 s: max|err| 0.40 deg, max|wheel| 1.1 rad/s, max drift 0.45 rad; tip max rate 30 deg/s
+bal_20261129T014303Z_ble_fast26_trial1_lowered.bal: homing 0.33s, arms move at 0.84s, balancing at 3.25s (capture 83.8 deg), settled 2.345s after; first 3 s: max|err| 0.80 deg, max|wheel| 1.7 rad/s, max drift 0.59 rad; tip max rate 60 deg/s
+bal_20261129T015237Z_ble_fast22_trial2_lowered.bal: homing 0.74s, arms move at 1.21s, balancing at 3.27s (capture 83.4 deg), settled 4.501s after; first 3 s: max|err| 1.31 deg, max|wheel| 3.2 rad/s, max drift 1.28 rad; tip max rate 72 deg/s
