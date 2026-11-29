@@ -498,8 +498,23 @@ class RobotLink:
     # basic requests
     # ------------------------------------------------------------------
     def status(self, timeout: float = 2.0) -> P.Status:
-        """Requests a fresh `Status` snapshot (allowed unauthenticated)."""
-        reply = self.request(P.Type.STATUS_REQ, expect=(P.Type.STATUS,), timeout=timeout, attempts=2)
+        """Requests a fresh `Status` snapshot (allowed unauthenticated).
+
+        While a status stream is running, a streamed frame that was already in
+        flight would otherwise satisfy the request with data up to ~100 ms old
+        (seen on hardware right after an RC revoke). Only a snapshot newer than
+        every one received before the request counts.
+        """
+        seen = self.latest_status
+        floor_seq, floor_up = (seen.snapshot_seq, seen.uptime_ms) if seen is not None else (None, None)
+
+        def newer(f: P.Frame) -> bool:
+            if floor_seq is None:
+                return True
+            s = P.Status.unpack(f.payload)
+            # snapshot_seq restarts on reboot; uptime going backwards means a new boot.
+            return s.snapshot_seq > floor_seq or s.uptime_ms < floor_up
+        reply = self.request(P.Type.STATUS_REQ, expect=(P.Type.STATUS,), timeout=timeout, attempts=2, match=newer)
         return P.Status.unpack(reply.payload)
 
     def ping(self, timeout: float = 2.0) -> dict[str, Any]:

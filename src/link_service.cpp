@@ -36,8 +36,12 @@ constexpr size_t RAW_LOG_CAPACITY = sizeof(BalanceLogFileHeader) + BALANCE_LOG_M
 constexpr int INBOUND_DEPTH = 40;   // > OTA window (8 KiB / 238-byte chunks) while flash writes block
 
 class ServerCallbacks : public NimBLEServerCallbacks {
-    void onConnect(NimBLEServer*, ble_gap_conn_desc* desc) override {
+    void onConnect(NimBLEServer* server, ble_gap_conn_desc* desc) override {
         if (service) service->setConnHandle(desc->conn_handle);
+        // Ask for LE data length extension from this side too: without it each
+        // 244-byte frame is split into 27-byte link-layer packets (measured
+        // 7.8 KB/s log download on hardware before this request was added).
+        server->setDataLen(desc->conn_handle, 251);
     }
     void onDisconnect(NimBLEServer*, ble_gap_conn_desc*) override {
         if (!service) return;
