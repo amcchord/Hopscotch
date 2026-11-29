@@ -625,7 +625,7 @@ void BalanceController::persistLearnedTrim() {
                   blended, old_trim, learned);
 }
 
-void BalanceController::enterReturningArms(const char* reason) {
+void BalanceController::enterReturningArms(const char* reason, float speed) {
     _lowering.reset();
     _lower_wheel_command = 0;
     persistLearnedTrim();
@@ -637,7 +637,7 @@ void BalanceController::enterReturningArms(const char* reason) {
 
     _arm_left_goal  = _arms->getForwardLeft();
     _arm_right_goal = _arms->getForwardRight();
-    _arm_ramp_speed = BALANCE_ARM_RETURN_SPEED;
+    _arm_ramp_speed = speed > 0.0f ? speed : BALANCE_ARM_RETURN_SPEED;
 
     stopLog(reason);
 
@@ -680,6 +680,23 @@ void BalanceController::forceEngage() {
     _arms_returning = false;
     _arms_reached_tip = true;
     enterBalancing(tilt);
+}
+
+// A tip-up fault with the body already propped on its arms lowers it by
+// returning the arms slowly, instead of freezing (and later dropping) it.
+// 2026-11-28: an aborted fast tip-up stayed at ~35 deg until disarmed.
+void BalanceController::abortTipUp(const char* reason, float tilt) {
+    if (_state == BalanceState::TippingUp && _arms && _motors && _motors->isArmArmed()
+        && std::isfinite(tilt) && tilt > BALANCE_TIP_ABORT_LOWER_MIN_DEG && tilt < 100.0f) {
+        _tip_start_status = reason;
+        _fast_tip_pending = false;
+        _floor_homing = false;
+        _last_outer_diag |= BAL_DIAG_SAFETY_EXIT;
+        Serial.printf("[Balance] TIP-UP ABORT at %.1f deg: %s -- lowering on the arms\n", tilt, reason);
+        enterReturningArms(reason, BALANCE_TIP_ABORT_RETURN_SPEED);
+        return;
+    }
+    hardAbort(reason);
 }
 
 void BalanceController::hardAbort(const char* reason) {
@@ -797,6 +814,11 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
                                 bool fast_tip_selected) {
     if (!_motors || !_arms) return;
     if (_state != BalanceState::TippingUp) _floor_homing = false; // every abort/cancel path
+    // Bluetooth pilot frames exceed the 100 ms freshness in ~0.2 % of samples.
+    // Maneuvers in progress tolerate a lapse this long (inside the 300 ms link
+    // failsafe); starting one still needs fresh input (pilot_valid).
+    _pilot_lapse_ms = pilot_valid ? 0.0f : _pilot_lapse_ms + dt * 1000.0f;
+    const bool pilot_ok = pilot_valid || _pilot_lapse_ms < BALANCE_PILOT_LAPSE_MS;
     {
         uint32_t now0 = millis();
         if (_last_update_ms != 0 && now0 - _last_update_ms > 200) {
@@ -905,7 +927,7 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
                 _floor_homing = false;
                 _last_outer_diag |= BAL_DIAG_SAFETY_EXIT;
                 logSample(tilt, rate);
-                hardAbort(_floor_home.reason());
+                abortTipUp(_floor_home.reason(), tilt);
                 return;
             }
             _arm_left_target = _floor_home.left();
@@ -934,24 +956,24 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
                 _fast_tip_feedback_index = (_fast_tip_feedback_index + 1) % NUM_MOTORS;
                 if (!_motors->requestMotionFeedback(role)) {
                     logSample(tilt, rate);
-                    hardAbort("Fast tip-up stopped: CAN feedback request failed");
+                    abortTipUp("Fast tip-up stopped: CAN feedback request failed", tilt);
                     return;
                 }
             }
-            const auto tip_input = tipInput(pilot_valid);
+            const auto tip_input = tipInput(pilot_ok);
             if (_fast_tip_pending) {
-                if (!pilot_valid || !std::isfinite(pilot_forward) || !std::isfinite(pilot_turn)
+                if (!pilot_ok || !std::isfinite(pilot_forward) || !std::isfinite(pilot_turn)
                     || fabsf(pilot_forward) > BALANCE_PILOT_DEADBAND
                     || fabsf(pilot_turn) > BALANCE_PILOT_DEADBAND) {
                     logSample(tilt, rate);
-                    hardAbort("Fast start canceled: RC / arm switches / sticks");
+                    abortTipUp("Fast start canceled: RC / arm switches / sticks", tilt);
                     return;
                 }
                 const bool ready = _fast_tip_start.step(millis(), tip_input);
                 _tip_start_status = _fast_tip_start.status();
                 if (_fast_tip_start.failed()) {
                     logSample(tilt, rate);
-                    hardAbort(_tip_start_status);
+                    abortTipUp(_tip_start_status, tilt);
                     return;
                 }
                 if (ready && _fast_tip.begin(millis(), tip_input)) {
@@ -970,7 +992,7 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
             if (_fast_tip.fault()) {
                 _last_outer_diag |= BAL_DIAG_SAFETY_EXIT;
                 logSample(tilt, rate);
-                hardAbort(_fast_tip.fault());
+                abortTipUp(_fast_tip.fault(), tilt);
                 return;
             }
             _arms->setOverrideTargets(_arm_left_target, _arm_right_target,
@@ -1014,7 +1036,7 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
         if (now_tip - _tip_begin_ms > (_fast_tip_run ? BALANCE_FAST_TIP_TIMEOUT_MS : BALANCE_TIP_TIMEOUT_MS)) {
             _last_outer_diag |= BAL_DIAG_SAFETY_EXIT;
             logSample(tilt, rate);
-            hardAbort("tip-up timeout / arm tracking");
+            abortTipUp("tip-up timeout / arm tracking", tilt);
             return;
         }
 
