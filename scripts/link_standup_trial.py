@@ -187,10 +187,18 @@ def main() -> int:
                     except LinkError as exc:
                         result["lower_error"] = str(exc)
                         print("lowering problem:", exc, flush=True)
+            time.sleep(0.5)
             st = link.status()
-            if st.balance_state == 0 and abs(st.tilt - flat_tilt) > 10 and st.has(F.ARM_ARMED):
+            # Only a body resting forward on its arms (an aborted lowering) is
+            # walked down. A backward fall (tilt past ~85 deg) must never be
+            # "recovered": on 2026-11-28 that nudge rolled the robot onto its back.
+            lean = st.tilt - flat_tilt
+            if (st.balance_state == 0 and st.has(F.ARM_ARMED) and 15 < lean < 75
+                    and abs(st.rate) < 5):
                 rec.note("recovering arms to floor")
                 result["recovery"] = recover_to_floor(link, tx, forward, flat_tilt)
+            elif st.balance_state == 0 and lean > 10:
+                result["recovery"] = dict(skipped=f"tilt {st.tilt:.1f} deg, rate {st.rate:.1f}: not propped forward")
             st = tx.disarm()
             rec.note("disarmed")
             print("disarmed:", brief(st), flush=True)
