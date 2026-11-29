@@ -2464,8 +2464,9 @@ void BalanceController::dumpLog(Print* sink) {
                            BALANCE_PILOT_STOP_MS, BALANCE_PILOT_STOP_FORCE_MS, BALANCE_PILOT_SETTLED_SPEED,
                            BALANCE_PILOT_SETTLED_RATE, BALANCE_PILOT_SETTLED_ERR);
 #if BALANCE_LOWER_PRECOMMIT_CANCEL_V16
-                out.printf("# lowering_cancel=v16 precommit_faults_return_arms:1 cancel_phase:6 cancel_speed_rad_s:%g cancel_timeout_ms:%u cooldown_ms:%u marker_at_cancel_end:1 signal_loss_force_restarts:1\n",
-                           balance_math::LowerConfig{}.cancel_speed,
+                out.printf("# lowering_cancel=v16b backward_precommit_faults_return_arms:1 forward_or_wheel_faults_abort:1 max_reach_rad:%g cancel_phase:6 cancel_speed_rad_s:%g setpoint_cap_kept:1 abort_wheel_rad_s:%g abort_error_deg:%g cancel_timeout_ms:%u cooldown_ms:%u marker_at_cancel_end:1 signal_loss_force_restarts:1\n",
+                           balance_math::LowerConfig{}.cancel_max_reach, balance_math::LowerConfig{}.cancel_speed,
+                           balance_math::LowerConfig{}.cancel_abort_wheel, balance_math::LowerConfig{}.cancel_abort_error,
                            static_cast<unsigned>(balance_math::LowerConfig{}.cancel_timeout_ms),
                            static_cast<unsigned>(BALANCE_LOWER_CANCEL_COOLDOWN_MS));
 #endif

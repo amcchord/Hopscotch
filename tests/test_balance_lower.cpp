@@ -450,8 +450,10 @@ int main() {
       r.in.rate=15.1f; r.tick(); assert(r.lower.phase()==LowerPhase::Reaching);
       r.in.rate=-5.8f; r.tick(); assert(r.lower.phase()==LowerPhase::Reaching);
       r.in.rate=-36; r.tick(); assert(r.lower.phase()==LowerPhase::Reaching);
-      r.in.rate=-36; r.tick(); assert(r.lower.phase()==LowerPhase::Canceling);   // v16: cancel, not drop
-      assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0 && r.lower.canceled());
+      r.in.rate=-36; r.tick(); assert(r.lower.phase()==LowerPhase::Fault);       // forward: abort (v16b)
+      assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0 && !r.lower.canceled());
+      Rig k; k.prepare(); k.in.rate=16; k.tick(); assert(k.lower.phase()==LowerPhase::Reaching);
+      k.in.rate=16; k.tick(); assert(k.lower.phase()==LowerPhase::Canceling && k.lower.canceled());   // backward: cancel
       Rig b; b.prepare(); b.in.rate=0; b.in.tilt+=1.6f; b.tick();
       assert(b.lower.phase()==LowerPhase::Canceling && !b.lower.committed()); }
     { // v16 (2026-11-28 sigloss-4): a disturbance while the arms deploy returns
@@ -462,7 +464,8 @@ int main() {
       r.in.rate=33; r.tick(); r.in.rate=43; r.tick();
       assert(r.lower.phase()==LowerPhase::Canceling && r.lower.overridesArms() && r.lower.active());
       assert(r.lower.armSpeed()==1.0f && r.lower.wheelCommand()==0 && !r.lower.committed());
-      assert(r.lower.preparationSetpoint(80.f)==80.f);   // ordinary setpoint again
+      assert(r.lower.preparationSetpoint(80.f)==80.f);
+      assert(r.lower.preparationSetpoint(95.f)==88.f);   // v16b: the reach cap stays while canceling
       r.in.rate=20;                                      // still moving: the cancel carries on
       float prev=r.lower.left(); int ticks=0;
       while(r.lower.active() && ticks<200) {
@@ -484,12 +487,12 @@ int main() {
       Rig s; s.start(); s.tick(); s.in.tilt=120; s.tick();
       assert(s.lower.phase()==LowerPhase::Complete && s.lower.canceled() && !s.lower.overridesArms());
       // Hardware health still faults at once, canceling or not.
-      Rig h; h.prepare(); h.in.rate=-36; h.tick(); h.tick(); assert(h.lower.phase()==LowerPhase::Canceling);
+      Rig h; h.prepare(); h.in.rate=36; h.tick(); h.tick(); assert(h.lower.phase()==LowerPhase::Canceling);
       h.in.healthy=false; h.tick(); assert(h.lower.phase()==LowerPhase::Fault); }
     { // v16: arms that cannot return within 4 s still fault.
       Rig r; r.prepare();
       for(int i=0;i<8;++i) r.tick();
-      r.in.rate=-36; r.tick(); r.tick(false); assert(r.lower.phase()==LowerPhase::Canceling);
+      r.in.rate=36; r.tick(); r.tick(false); assert(r.lower.phase()==LowerPhase::Canceling);
       for(int i=0;i<199;++i) { r.tick(false); assert(r.lower.phase()==LowerPhase::Canceling); }
       r.tick(false); r.tick(false);
       assert(r.lower.phase()==LowerPhase::Fault && std::strcmp(r.lower.reason(),"lower_cancel_timeout")==0); }
@@ -522,8 +525,24 @@ int main() {
       }
     }
     { Rig r; r.prepare(); r.in.wheel_left=-6.2f; r.tick();
-      assert(r.lower.phase()==LowerPhase::Canceling && !r.lower.committed());
+      assert(r.lower.phase()==LowerPhase::Fault && !r.lower.committed());   // wheel limit: abort
       assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0); }
+    { // v16b replay, 2026-11-29 drive-s075b: arms 1.67 rad out, body departing
+      // forward (tilt 82.9 vs 85.5 prepare, error +2.6), wheels pass 6 rad/s.
+      // v16 canceled and ran the robot 1.2 m forward; this must abort.
+      Rig r; r.in.tilt=85.5f; r.prepare();
+      r.in.arm_left=-1.67f; r.in.arm_right=1.67f; r.in.velocity_left=r.in.velocity_right=0;
+      r.in.tilt=82.9f; r.in.rate=-9.4f; r.in.error=2.56f; r.in.wheel_left=6.10f; r.in.wheel_right=6.05f;
+      r.tick(false);
+      assert(r.lower.phase()==LowerPhase::Fault && !r.lower.canceled());
+      // A backward tip with the arms already past 1 rad also aborts.
+      Rig b; b.in.tilt=85.5f; b.prepare();
+      b.in.arm_left=-1.2f; b.in.arm_right=1.2f; b.in.rate=33; b.tick(false); b.in.rate=43; b.tick(false);
+      assert(b.lower.phase()==LowerPhase::Fault && !b.lower.canceled());
+      // A cancel that starts chasing the body (wheel > 8 or error > 6) aborts.
+      Rig c; c.prepare(); c.in.rate=36; c.tick(); c.tick(); assert(c.lower.phase()==LowerPhase::Canceling);
+      c.in.rate=0; c.in.error=6.5f; c.tick(); assert(c.lower.phase()==LowerPhase::Fault);
+      assert(std::strcmp(c.lower.reason(),"lower_cancel_unstable")==0); }
     { Rig r; r.prepare();
       for(int i=0;i<802 && r.lower.active();++i) { r.tick(false); assert(std::fabs(r.lower.left()-r.in.arm_left)<=.24001f); }
       assert(r.lower.phase()==LowerPhase::Complete && r.lower.canceled() && !r.lower.committed());

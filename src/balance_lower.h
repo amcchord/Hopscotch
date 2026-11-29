@@ -109,6 +109,15 @@ struct LowerConfig {
     // ends Complete + canceled(); the controller keeps balancing.
     float cancel_speed = 1.0f;          // rad/s: target ramp and motor limit
     uint32_t cancel_timeout_ms = 4000;  // arms not back by then: fault
+    // v16b (2026-11-29 drive-s075b): only a BACKWARD disturbance early in the
+    // reach cancels. Late in the reach the body is already departing forward
+    // with the arms out: a wheel-limit fault at 1.67 rad canceled, the setpoint
+    // cap was released (85.5 -> 91 deg target), and the upright controller ran
+    // the robot forward at 26 rad/s for ~1.2 m before it fell (bailout). Forward
+    // faults, wheel limits and reaches past this travel abort as before v16
+    // (the robot drops onto the deployed arms); the cap stays while canceling.
+    float cancel_max_reach = 1.0f;      // rad of arm travel from rest
+    float cancel_abort_wheel = 8.f, cancel_abort_error = 6.f;   // chasing the body: abort
     // v17: once supported, the arms return only while the body is within this
     // much of the lowest tilt it has reached on them. 2026-11-29 sigloss-5
     // (quick): first contact at 80.3 deg, the body bounced off the arms back
@@ -141,7 +150,8 @@ public:
     float right() const { return _right; }
     float wheelCommand() const { return _wheel_command; }
     float preparationSetpoint(float ordinary) const {
-        return _phase == LowerPhase::Reaching ? std::min(ordinary, _prepare_tilt) : ordinary;
+        return _phase == LowerPhase::Reaching || _phase == LowerPhase::Canceling
+            ? std::min(ordinary, _prepare_tilt) : ordinary;
     }
     float armSpeed() const {
         const LowerConfig c;
@@ -190,9 +200,10 @@ public:
             // Before commit the upright controller still balances (its own
             // limits apply): cancel. While canceling, leave it to them.
             if (_committed) { fail("lower_motion_limit"); return; }
-            if (_phase != LowerPhase::Canceling) {
+            if (_phase == LowerPhase::Stopping) { cancel("lower_motion_limit", now); return; }
+            if (_phase == LowerPhase::Reaching) {
+                if (!cancelable(in, in.rate > 0 || in.tilt > _prepare_tilt)) { fail("lower_motion_limit"); return; }
                 cancel("lower_motion_limit", now);
-                if (!active()) return;
             }
         }
         // Do not continue a fall with either wheel persistently moving
@@ -233,10 +244,18 @@ public:
             // limit must hold for c.prepare_rate_ms; a real backward excursion
             // is still caught at once by the tilt check, as are error/wheels.
             _prepare_rate_ms = (in.rate > 15 || in.rate < -35) ? _prepare_rate_ms+dt*1000 : 0;
+            _prepare_back_ms = in.rate > 15 ? _prepare_back_ms+dt*1000 : 0;
             if (in.tilt > _prepare_tilt+1.5f || _prepare_rate_ms+.01f >= c.prepare_rate_ms
                 || std::fabs(in.error) > 5
                 || std::fabs(in.wheel_left) > 6 || std::fabs(in.wheel_right) > 6) {
-                cancel("lower_prepare_disturbed", now); break;
+                // Backward only (tilt, sustained backward rate or a backward
+                // error) and wheels within limits; anything else aborts.
+                const bool backward = (in.tilt > _prepare_tilt+1.5f || _prepare_back_ms+.01f >= c.prepare_rate_ms
+                                       || in.error < -5)
+                    && std::fabs(in.wheel_left) <= 6 && std::fabs(in.wheel_right) <= 6;
+                if (cancelable(in, backward)) cancel("lower_prepare_disturbed", now);
+                else fail("lower_prepare_disturbed");
+                break;
             }
             if (in.rate <= c.calm_rate) {
                 _left = approach(_left, -_sign_left*c.prepare_rad, in.arm_left, c.prepare_speed*dt, c.max_target_lead);
@@ -262,11 +281,16 @@ public:
                 _committed = true; _committed_ms = now;
                 _peak_fall_rate = std::min(0.f, in.rate);
                 enter(LowerPhase::Committing, now);
-            } else if (elapsed > c.prepare_timeout_ms) cancel("lower_prepare_timeout", now);
+            } else if (elapsed > c.prepare_timeout_ms) {
+                if (cancelable(in, true)) cancel("lower_prepare_timeout", now);
+                else fail("lower_prepare_timeout");
+            }
             break;
         }
         case LowerPhase::Canceling:
             _wheel_command = 0;
+            if (std::fabs(in.wheel_left) > c.cancel_abort_wheel || std::fabs(in.wheel_right) > c.cancel_abort_wheel
+                || std::fabs(in.error) > c.cancel_abort_error) { fail("lower_cancel_unstable"); break; }
             _left = approach(_left, _rest_left, in.arm_left, c.cancel_speed*dt, c.max_target_lead);
             _right = approach(_right, _rest_right, in.arm_right, c.cancel_speed*dt, c.max_target_lead);
             if (at(_left, _rest_left) && at(_right, _rest_right)
@@ -487,6 +511,7 @@ private:
     float _left = 0, _right = 0, _sign_left = 0, _sign_right = 0, _wheel_command = 0;
     float _rest_left = 0, _rest_right = 0;
     float _wheel_opposite_ms = 0, _wheel_over_ms = 0, _operator_stale_ms = 0, _prepare_rate_ms = 0, _rebound_ms = 0;
+    float _prepare_back_ms = 0;
     float _confirm_ms = 0, _progress_tilt = 0, _support_lost_ms = 0;
     float _prepare_tilt = 0, _launch_tilt = 0, _peak_fall_rate = 0, _ride_min_tilt = 0;
     float _touch_left = 0, _touch_right = 0, _impact_min_tilt = 0;
@@ -517,6 +542,12 @@ private:
     void enter(LowerPhase phase, uint32_t now) { _phase=phase; _phase_ms=now; _confirm_ms=0; }
     void fail(const char* reason) { _reason=reason; _phase=LowerPhase::Fault; _wheel_command=0; }
     void finish(const char* reason) { _reason=reason; _phase=LowerPhase::Complete; _wheel_command=0; }
+    // v16b: a cancel needs a backward disturbance and arms near where they rested.
+    bool cancelable(const LowerInput& in, bool backward) const {
+        const LowerConfig c;
+        const float reach = std::max(std::fabs(in.arm_left - _rest_left), std::fabs(in.arm_right - _rest_right));
+        return backward && reach < c.cancel_max_reach;
+    }
     // Pre-commit only: Reaching returns the arms (Canceling); Stopping ends at once.
     void cancel(const char* reason, uint32_t now) {
         _reason=reason; _canceled=true; _wheel_command=0;
