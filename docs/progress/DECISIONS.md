@@ -78,3 +78,11 @@
   progress tolerate a 200 ms operator lapse; starting one needs fresh input.
   Reconsider with a lower-latency link or a dynamic stand-up that never rests
   on the arms.
+- **Hop landing trusts the learned trim unless a sensor shift is evident.**
+  The stored trim is used unless the lying-flat estimate (flat + 90°) differs
+  by more than 1.5°; flat readings carry floor slope, the trim goes stale after
+  crashes. Reconsider with a slope-independent attitude reference.
+- **Quick laydown yields, it does not hold.** With CH6 HIGH the arms give way
+  as soon as both bear load and the body rides down on them (rigid catches
+  bounced). Normal laydown keeps the confirmed two-arm catch. Reconsider if
+  measured descents approach the 140/150 °/s guards.

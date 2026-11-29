@@ -4,6 +4,30 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-28 — Hop reliability and quick laydown
+
+Austin: make the hop "super reliable and stable"; then lay down quickly once
+the arms touch. Branch `codex/hop-reliability` (`607166a` … `270d8a9`);
+installed `270d8a9` (app1, `marked_valid`). Battery stop lowered to 22 V.
+[Evidence](../../evidence/hop/reliability-20261128/README.md).
+
+- `scripts/link_hop_batch.py`: repeated scored hops; 10 batches, 48/48 hops
+  balanced and settled. Landing reference: stored trim unless the lying-flat
+  estimate (flat + 90°) disagrees by > 1.5° (post-crash sensor shift); pure
+  flat-referencing drifted with floor slope. Ease-out of the arm return made
+  landings worse and was reverted. Last batch: landing error 0.36–0.46°,
+  settled 3.5–3.9 s after the request.
+- Laydown: first-load delay 100 → 40 ms (hop catches hit inside the window),
+  catch rebound confirmed over 40 ms, post-catch wheel stop 8 rad/s².
+- Quick laydown (CH6 HIGH): yield at first two-arm load, 1.2 rad/s return;
+  4/4 then 4/4 complete, request → flat 3.4 s, then 2.54–2.60 s (peak
+  117–128 °/s vs 140/150 guards). Normal laydown after hops stays 50–83 %.
+
+Verification: lowering/floor-home/tip-up natives (replays fail on old code),
+offline lowering screen per change, `check_project.sh` passed for each image.
+Production: 11 BLE installs, ~50 hops, recoveries by arm walk-back (no drops).
+Battery ~22.6 V. Not pushed.
+
 ## 2026-11-28 — On its back with the arms, and self-righted
 
 Authorized by Austin ("use the arms to gently put the robot on its back").

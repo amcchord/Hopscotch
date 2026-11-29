@@ -1,0 +1,83 @@
+{
+ "label": "base22",
+ "fast": true,
+ "hold": 8.0,
+ "trials": [
+  {
+   "n": 1,
+   "label": "base22-1",
+   "start_volts": 23.26413917541504,
+   "trial": {
+    "label": "base22-1",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 23.26,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T021934Z_base22-1",
+    "stand_up_s": 3.59,
+    "forward_ref": [
+     3.91,
+     3.558
+    ],
+    "held_s": 11.3,
+    "lowered": true,
+    "end_reason": "lower_complete",
+    "end_volts": 23.23,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T021934Z_base22-1/run.bal",
+    "samples": 1297
+   },
+   "samples": 1297,
+   "t_balancing": 2.8,
+   "capture_deg": 82.05,
+   "homing_s": 0.32,
+   "tip_peak_dps": 71.4,
+   "landing_err": 3.17,
+   "landing_wheel": 6.01,
+   "landing_drift": 4.62,
+   "t_settled": 7.44,
+   "end_reason": "lower_complete",
+   "success": true,
+   "lowered": true
+  },
+  {
+   "n": 2,
+   "label": "base22-2",
+   "start_volts": 23.229049682617188,
+   "trial": {
+    "label": "base22-2",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 23.23,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T022027Z_base22-2",
+    "stand_up_s": 3.57,
+    "forward_ref": [
+     3.91,
+     3.568
+    ],
+    "held_s": 11.1,
+    "lowered": true,
+    "recovery": {
+     "skipped": "tilt 81.3 deg, rate -0.2: not propped forward"
+    },
+    "end_reason": "lower_wrong_direction",
+    "end_volts": 23.23,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T022027Z_base22-2/run.bal",
+    "samples": 773
+   },
+   "samples": 773,
+   "t_balancing": 2.74,
+   "capture_deg": 82.24,
+   "homing_s": 0.28,
+   "tip_peak_dps": 71.8,
+   "landing_err": 1.87,
+   "landing_wheel": 3.86,
+   "landing_drift": 2.69,
+   "t_settled": 7.84,
+   "end_reason": "lower_wrong_direction",
+   "success": true,
+   "lowered": false
+  }
+ ],
+ "successes": 2,
+ "attempts": 2,
+ "mean_t_settled": 7.64
+}

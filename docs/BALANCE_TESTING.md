@@ -90,6 +90,11 @@ A held stick through startup cannot unlock standing drive. If control pauses aft
 
 ## Supported return to flat
 
+Since 2026-11-28 (lowering v15) CH6 HIGH at the lowering request selects the
+**quick laydown**: the arms yield at the first two-arm contact and the robot is
+flat ~2.6 s after the request ([v15](BALANCE_LOWER_V15_2026-11.md)). The text
+below describes the normal (CH6 low) path.
+
 V9 completed a physical flat/Forward finish at 0.24 rad/s supported target
 speed. V13 retains that normal behavior and accelerates supported return with CH6 HIGH.
 Select CH6 before the lowering pulse; the choice is independent of stand-up
