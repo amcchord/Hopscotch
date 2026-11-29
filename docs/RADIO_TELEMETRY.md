@@ -22,7 +22,7 @@ Austin's subsequent radio adjustments may change its saved mappings.
 ## Download and configuration audit
 
 The complete accessible radio storage was copied from `/Volumes/NO NAME` to
-`/Users/austinmcchord/Development/Hopscotch/artifacts/radio-backup-2026-09-19/sd-card/`.
+`artifacts/radio-backup-2026-09-19/sd-card/` (private, ignored).
 Its adjacent `manifest.json` records every path, size, and SHA-256. All **1,072
 files / 36,959,971 bytes** were verified against the mounted source. Only macOS
 indexing/journal/trash directories were excluded. Model/radio settings, historical
