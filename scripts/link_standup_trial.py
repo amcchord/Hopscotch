@@ -118,7 +118,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("label")
     ap.add_argument("--hold", type=float, default=20.0)
-    ap.add_argument("--fast", action="store_true")
+    ap.add_argument("--fast", action="store_true", help="CH6 HIGH at stand-up (fast tip-up)")
+    ap.add_argument("--fast-lower", action="store_true", help="also CH6 HIGH at the lowering request")
     ap.add_argument("--no-lower", action="store_true", help="end by disarm (drops) instead of lowering")
     ap.add_argument("--port", default=None)
     ap.add_argument("--min-volts", type=float, default=23.0)
@@ -179,6 +180,8 @@ def main() -> int:
                     time.sleep(0.5)
                 result["held_s"] = round(time.monotonic() - t0 - result.get("stand_up_s", 0), 1)
                 if not fell and not args.no_lower:
+                    tx.set(fast_select=args.fast_lower)   # CH6 latches separately per CH11 request
+                    tx.wait_frames(3)
                     rec.note("lower requested")
                     try:
                         st = tx.lower(timeout=25.0)
