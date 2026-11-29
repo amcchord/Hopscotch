@@ -12,14 +12,14 @@ debounced); first complete v14 lowerings. Fast tip 2.2 s balances 3.3 s after
 the request but lands harder than 2.6 s
 ([speed](../../evidence/fast-tip-up/speed-20261128/README.md)). After a crash,
 reboot before standing up (tilt reading shifted ~4° once). Self-right from
-its back works (arm lever, hard final drop onto the wheels). Stop at 23 V
+its back works (arm lever, hard final drop onto the wheels). Stop at 22 V
 resting (last 23.40 V).
 
 **Core2 bridge:** flashed from `8e1ea48` (Core2 v1.1, CH9102 on
 `/dev/cu.usbserial-5A490613411`); connects automatically at MTU 247, 15 ms.
 
 **Next action:**
-1. Charge the battery (23.40 V; stop at 23 V).
+1. Battery 23.40 V; stop testing at 22 V resting.
 2. Self-right into balance: engage balancing while the lever holds the body
    near vertical, instead of dropping onto the wheels
    ([evidence](../../evidence/recovery/self-right-20261128/README.md)).

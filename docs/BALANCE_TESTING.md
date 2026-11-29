@@ -15,8 +15,9 @@ for updates and recovery; dated reports are historical evidence.
 
 ## Safety and Test Area
 
-- Stop testing when the battery reads 23 V at rest (Austin, 2026-11-28);
-  `scripts/link_standup_trial.py` refuses to start at or below `--min-volts 23.0`.
+- Stop testing when the battery reads 22 V at rest (Austin, 2026-11-28; was
+  23 V earlier that day). `scripts/link_standup_trial.py` and
+  `scripts/link_self_right.py` refuse to start at or below `--min-volts 22.0`.
 - Never disarm a robot that is propped on its arms after an aborted run: it
   drops and leaves the arms off the floor. Walk the arms back to Forward first
   (the trial script does this). Every tip-up now finds the floor first (v14).
