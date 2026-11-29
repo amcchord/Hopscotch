@@ -291,7 +291,8 @@ void BalanceController::balanceTick(const RawImuData& imu, float dt) {
     const float pd_command = _kp * angle_err - _kd * _gyro_rate;
     const balance_math::DriveConfig drive_config = {
         BALANCE_DRIVE_ANGLE_K, BALANCE_DRIVE_RATE_K, BALANCE_DRIVE_SPEED_K,
-        BALANCE_DRIVE_ERROR_LIMIT, BALANCE_DRIVE_ACCEL_LIMIT, BALANCE_DRIVE_HANDOFF_RATE
+        BALANCE_DRIVE_ERROR_LIMIT, BALANCE_DRIVE_ACCEL_LIMIT, BALANCE_DRIVE_HANDOFF_RATE,
+        BALANCE_DRIVE_SPEED_KI, BALANCE_DRIVE_SPEED_I_LIMIT
     };
     const auto drive = _pilot_drive.step(_pilot_driving, angle_err, _drive_gyro_rate,
         _pilot_measured_vel, _pilot_velocity_ff, pd_command, _last_motor_vel,
@@ -2381,7 +2382,10 @@ void BalanceController::dumpLog(Print* sink) {
                 out.println("# standing_drive=ch1_ch2_damped_acceleration_arms_v4");
                 out.println("# standing_drive_limits=velocity_rad_s:20 turn_rad_s:4.5 accel:6 decel:8 turn_accel:18");
             }
-            out.println("# standing_drive_acceleration=angle_k:8.8 rate_k:1.5 speed_k:3 speed_error_limit:8 accel_limit:100 handoff_rate:30");
+            if (header.schema_version >= 14)
+                out.println("# standing_drive_acceleration=angle_k:8.8 rate_k:1.5 speed_k:4.5 speed_ki:2 speed_i_limit:3 speed_error_limit:8 accel_limit:100 handoff_rate:30 pilot_lapse_ms:200");
+            else
+                out.println("# standing_drive_acceleration=angle_k:8.8 rate_k:1.5 speed_k:3 speed_error_limit:8 accel_limit:100 handoff_rate:30");
             out.println("# standing_drive_rate_filter=tau_s:0.006 fresh_sample_dt:1 stationary_filter_unchanged:1");
             out.println("# standing_drive_learning=max_abs_velocity_error:1 velocity_p:0");
             out.println("# standing_drive_arms=gain:0.008333333 limit_fraction:0.1 tau_s:0.08 recovery_priority:1");
