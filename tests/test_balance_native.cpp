@@ -2,11 +2,33 @@
 #include "config.h"
 #include "telemetry_transport.h"
 #include <cassert>
+#include <cmath>
 #include <iostream>
 #include <limits>
 #include <random>
 
 int main() {
+    // Tilt wrap: (-180, 180] and a filter that stays near the true +/-180 pose.
+    assert(balance_math::wrapDeg(180.f) == 180.f && balance_math::wrapDeg(-180.f) == 180.f);
+    assert(std::fabs(balance_math::wrapDeg(190.f) + 170.f) < 1e-4f);
+    assert(std::fabs(balance_math::wrapDeg(-190.f) - 170.f) < 1e-4f);
+    assert(std::fabs(balance_math::wrapDeg(725.f) - 5.f) < 1e-3f && balance_math::wrapDeg(0.f) == 0.f);
+    {
+        float tilt = 175.f;                          // on its back, sensor reads -175
+        const float a = std::pow(COMPLEMENTARY_ALPHA, 1.f);
+        for (int i = 0; i < 2000; ++i) {
+            tilt = balance_math::complementaryTilt(tilt, 0.f, .005f, -175.f, a);
+            assert(std::fabs(tilt) >= 170.f);        // never sweeps through 0
+        }
+        assert(std::fabs(tilt + 175.f) < .05f);
+        std::mt19937 rng(7);
+        std::uniform_real_distribution<float> ang(-30.f, 120.f), rate(-200.f, 200.f);
+        for (int i = 0; i < 2000; ++i) {             // balance range: same as the old formula
+            const float t0 = ang(rng), g = rate(rng), acc = ang(rng);
+            const float old_way = a * (t0 + g * .005f) + (1.f - a) * acc;
+            assert(std::fabs(balance_math::complementaryTilt(t0, g, .005f, acc, a) - old_way) < 1e-3f);
+        }
+    }
     assert(balance_math::fresh(100000, 50000, BALANCE_IMU_STALE_US));
     assert(!balance_math::fresh(100001, 50000, BALANCE_IMU_STALE_US));
     assert(balance_math::fresh(10, UINT32_MAX - 9, 20));

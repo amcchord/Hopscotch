@@ -7,6 +7,21 @@ namespace balance_math {
 inline float clamp(float value, float lo, float hi) {
     return value < lo ? lo : (value > hi ? hi : value);
 }
+// Degrees wrapped to (-180, 180].
+inline float wrapDeg(float deg) {
+    if (!std::isfinite(deg)) return deg;
+    float w = std::fmod(deg + 180.0f, 360.0f);
+    if (w <= 0.0f) w += 360.0f;          // fmod keeps the dividend's sign
+    return w - 180.0f;
+}
+// One complementary-filter step that respects the +/-180 deg wrap. A robot
+// on its back reads about +/-180: blending 175 and -175 numerically swept the
+// estimate through 0 for seconds (2026-11-28). Identical to
+// alpha*(tilt+gyro*dt) + (1-alpha)*accel whenever no wrap is involved.
+inline float complementaryTilt(float tilt, float gyro_dps, float dt, float accel_deg, float alpha) {
+    const float predicted = wrapDeg(tilt + gyro_dps * dt);
+    return wrapDeg(predicted + (1.0f - alpha) * wrapDeg(accel_deg - predicted));
+}
 // Bound the measured total curve correction, then express it relative to the
 // trim already included in the base. Bounding the relative correction instead
 // makes the same physical capture depend on a previous run's stored trim.
