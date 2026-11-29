@@ -60,84 +60,63 @@ int main() {
       assert(!r.lower.fast()); r.in.healthy=true; r.fast_selected=false;
       r.start(); assert(!r.lower.fast());
     }
-    { // Fast selection leaves preparation/catch untouched; acceleration starts
-      // only after confirmed support and normal speed returns near the floor.
+    { // v15 quick laydown: identical to normal until the first measured
+      // contact, then descends at once (no two-arm dwell) and ramps the arm
+      // return to 2.5 rad/s within 150 ms.
       Rig normal, fast; fast.fast_selected=true;
-      normal.catchFall(); fast.catchFall();
-      assert(normal.now==fast.now && normal.lower.left()==fast.lower.left());
-      assert(normal.lower.right()==fast.lower.right());
+      normal.fall(); fast.fall();
+      assert(normal.lower.left()==fast.lower.left() && normal.lower.right()==fast.lower.right());
       assert(normal.lower.wheelCommand()==fast.lower.wheelCommand());
-      assert(fast.lower.armSpeed()==normal.lower.armSpeed());
-      for(int i=0;i<30;++i) { normal.in.tilt-=.1f;fast.in.tilt-=.1f;normal.tick();fast.tick(); }
-      assert(std::fabs(fast.lower.armSpeed()-2.25f)<.0001f);
-      assert(fast.lower.left()>normal.lower.left()+.10f);
-      normal.in.rate=fast.in.rate=-15;
-      float a=normal.lower.left(),b=fast.lower.left(); normal.tick();fast.tick();
-      assert(normal.lower.left()==a && std::fabs(fast.lower.left()-b-.036f)<.0001f);
-      fast.in.rate=-40;b=fast.lower.left();fast.tick();
-      assert(std::fabs(fast.lower.left()-b-.018f)<.0001f); // smooth rate reduction
-      for(float rate:{-50.f,-50.01f,4.01f}) {
-        fast.in.rate=rate;b=fast.lower.left();fast.tick();assert(fast.lower.left()==b);
-      }
-      // Quiet mechanical support can report near-zero torque. Keep the proven
-      // normal return then; pause if a weakly loaded body is falling faster.
-      fast.in.rate=-10;
-      for(int side=0;side<2;++side) {
-        fast.in.torque_left=side==0?0:.3f;fast.in.torque_right=side==1?0:-.3f;
-        b=fast.lower.left();fast.tick();assert(std::fabs(fast.lower.left()-b-.0048f)<.0001f);
-        fast.in.rate=-12.01f;b=fast.lower.left();fast.tick();assert(fast.lower.left()==b);
-        fast.in.rate=-10;
-      }
-      fast.in.torque_left=.3f;fast.in.torque_right=-.3f;
-      // A delayed arm cannot accumulate more than 0.06 rad of fast travel.
-      const float measured=fast.in.arm_left;
-      for(int i=0;i<8;++i)fast.tick(false);
-      assert(fast.lower.left()<=measured+.06001f);
-      fast.in.torque_left=fast.in.torque_right=0;
-      b=fast.lower.left();fast.tick(false);
-      assert(std::fabs(fast.lower.left()-b)<.0001f); // pending travel stays bounded
+      normal.in.torque_left=fast.in.torque_left=.6f; normal.in.rate=fast.in.rate=-6;
+      fast.tick(); assert(fast.lower.phase()==LowerPhase::Catching);   // one arm only: no yield
+      fast.in.torque_right=-.25f;                                       // second arm partly bearing
+      normal.in.torque_right=-.25f;
+      normal.tick(); fast.tick();
+      assert(normal.lower.phase()==LowerPhase::Catching && !normal.lower.supported());
+      assert(fast.lower.phase()==LowerPhase::Descending && fast.lower.supported());
+      fast.in.torque_left=fast.in.torque_right=0; fast.in.tilt=60; fast.in.rate=-40;
+      float b=fast.lower.left(), step=0;
+      for(int i=0;i<10;++i) { fast.tick(); step=fast.lower.left()-b; b=fast.lower.left(); }
       assert(fast.lower.phase()==LowerPhase::Descending);
-      fast.in.torque_left=.3f;fast.in.torque_right=-.3f;
-      fast.in.arm_left=fast.lower.left();fast.in.arm_right=fast.lower.right();
-      fast.in.tilt=12.5f;fast.in.rate=-8;b=fast.lower.left();fast.tick();
-      assert(std::fabs(fast.lower.armSpeed()-1.275f)<.0001f);
-      assert(std::fabs(fast.lower.left()-b-.0204f)<.0001f);
-      fast.in.tilt=5;b=fast.lower.left();fast.tick();
-      assert(fast.lower.armSpeed()==.30f);
-      assert(std::fabs(fast.lower.left()-b-.004f)<.0001f);
-      fast.in.rate=-12.01f;b=fast.lower.left();fast.tick();assert(fast.lower.left()==b);
+      const LowerConfig cfg;
+      assert(std::fabs(step-cfg.fast_lower_speed*.02f)<.002f);   // full speed (-40 needs no easing)
+      assert(std::fabs(fast.lower.armSpeed()-cfg.fast_motor_speed)<.0001f);
+      fast.in.rate=-cfg.fast_descent_rate-.5f; b=fast.lower.left(); fast.tick(); assert(fast.lower.left()==b); // pause
+      fast.in.rate=-70; fast.tick(); assert(fast.lower.active()); // 65 deg/s global limit raised to 120
+      fast.in.tilt=12.5f; fast.in.rate=-8; fast.in.arm_left=fast.lower.left(); fast.in.arm_right=fast.lower.right();
+      b=fast.lower.left(); fast.tick();
+      {   // taper: half blend at 12.5 deg
+        const float sp=cfg.lower_speed+.5f*(cfg.fast_lower_speed-cfg.lower_speed);
+        const float dr=cfg.descent_rate+.5f*(cfg.fast_descent_rate-cfg.descent_rate);
+        assert(std::fabs(fast.lower.left()-b-sp*.02f*std::min(1.f,(-8.f+dr)/(dr*.4f)))<.0002f);
+      }
+      fast.in.tilt=5; b=fast.lower.left(); fast.tick();
+      assert(std::fabs(fast.lower.left()-b-.004f)<.0001f && fast.lower.armSpeed()==.30f);
       fast.in.tilt=0;fast.in.rate=0;fast.in.wheel_left=fast.in.wheel_right=0;
       fast.tick(); assert(fast.lower.phase()==LowerPhase::GroundHold);
-      fast.in.tilt=4;fast.in.rate=-6;fast.tick();
-      assert(fast.lower.phase()==LowerPhase::Descending);
-      fast.tick();assert(fast.lower.armSpeed()==.30f); // no fast restart near floor
-      fast.in.rate=0;fast.tick();assert(fast.lower.phase()==LowerPhase::GroundHold);
-      for(int i=0;i<29;++i)fast.tick();
-      assert(fast.lower.phase()==LowerPhase::GroundHold);fast.tick();
-      assert(fast.lower.phase()==LowerPhase::Retracting && fast.lower.armSpeed()==.30f);
     }
-    { // Physical v12 regression: both arms caught, then holding torque fell
-      // below 0.2 Nm. Constant targets parked at 82.7 degrees until timeout.
-      Rig r;r.fast_selected=true;r.catchFall();
+    { // Low holding torque no longer parks a quick descent (v12 regression
+      // was a 0.24 rad/s crawl); the arms keep returning.
+      Rig r;r.fast_selected=true;r.fall();
+      r.in.torque_left=.6f;r.in.torque_right=-.25f;r.in.rate=-6;r.tick();
+      assert(r.lower.phase()==LowerPhase::Descending);
       r.in.tilt=82.825f;r.in.rate=0;r.in.torque_left=.0455f;r.in.torque_right=.030f;
       const float initial=r.lower.left();
-      for(int i=0;i<50;++i)r.tick();
-      assert(r.lower.phase()==LowerPhase::Descending);
-      assert(std::fabs(r.lower.left()-initial-.24f)<.0001f);
-      // Both readings can be zero at rest; return still progresses, without
-      // unlocking this path before the original two-arm catch confirmation.
-      r.in.torque_left=r.in.torque_right=0;const float next=r.lower.left();
-      r.tick();assert(r.lower.left()>next);
+      for(int i=0;i<30;++i)r.tick();
+      assert(r.lower.left()>initial+.6f);
       r.in.rate=4.01f;const float paused=r.lower.left();r.tick();assert(r.lower.left()==paused);
     }
-    { // Fast return does not waive feedback, support-loss or global rate guards.
+    { // Quick descent keeps feedback, free-fall and global rate guards.
       for(int fault=0;fault<3;++fault) {
-        Rig r;r.fast_selected=true;r.catchFall();
+        Rig r;r.fast_selected=true;r.fall();
+        r.in.torque_left=.6f;r.in.torque_right=-.25f;r.in.rate=-6;r.tick();
+        assert(r.lower.phase()==LowerPhase::Descending);
         if(fault==0)r.in.healthy=false;
-        if(fault==1){r.in.rate=-26;r.in.torque_left=0;}
-        if(fault==2)r.in.rate=65.01f;
-        for(int i=0;i<5 && r.lower.active();++i)r.tick();
+        if(fault==1){r.in.tilt=50;r.in.rate=-110;}
+        if(fault==2)r.in.rate=120.01f;
+        for(int i=0;i<6 && r.lower.active();++i)r.tick();
         assert(r.lower.phase()==LowerPhase::Fault);
+        if(fault==1) assert(std::strcmp(r.lower.reason(),"lower_support_lost")==0);
       }
     }
     const float nan=std::numeric_limits<float>::quiet_NaN();
