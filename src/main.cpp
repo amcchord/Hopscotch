@@ -35,6 +35,13 @@ static GroundDriveGate  groundDriveGate;
 static ArmController    armCtrl;
 static BalanceController balanceCtrl;
 static Display          display;
+// Recognizable identity string: `hop build` refuses to package a binary whose
+// embedded commit differs from the checkout (hoptools/firmware.py).
+#ifndef HOP_GIT_SHA
+#define HOP_GIT_SHA "unknown"
+#endif
+extern const char kBuildIdentity[];
+const char kBuildIdentity[] __attribute__((used)) = "HOPSCOTCH_GIT=" HOP_GIT_SHA;
 static WebUI            webUI;
 static LinkService      linkService;
 static rc_source::Arbiter rcArbiter;

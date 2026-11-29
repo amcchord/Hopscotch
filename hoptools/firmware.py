@@ -76,6 +76,28 @@ def run_build(repo: Path = ROOT, env: str = PIO_ENV) -> tuple[int, str]:
     return proc.wait(), "".join(captured)
 
 
+IDENTITY_MARKER = b"HOPSCOTCH_GIT="   # src/main.cpp kBuildIdentity (scripts/build_info.py value)
+
+
+def embedded_identity_check(image: bytes, git: dict[str, Any]) -> None:
+    """Refuses a binary whose embedded git identity is not this checkout.
+
+    Building before committing and packaging afterwards would make the robot
+    report a different commit than the manifest. Images without the marker
+    (older firmware, synthetic test images) are not checked.
+    """
+    at = image.find(IDENTITY_MARKER)
+    commit = git.get("source_commit") or ""
+    if at < 0 or not commit:
+        return
+    end = image.find(b"\0", at)
+    embedded = image[at + len(IDENTITY_MARKER):end if end > 0 else at + 64].decode("ascii", "replace")
+    expected = commit[:9] + ("+dirty" if git.get("dirty") else "")
+    if embedded != expected:
+        raise ImageError(f"firmware.bin reports git {embedded!r} but this checkout is {expected!r}; "
+                         "rebuild with ./hop build (do not package a binary built before committing)")
+
+
 def package_build(firmware: Path | None = None, *, repo: Path = ROOT, env: str = PIO_ENV,
                   out_root: Path | None = None, build_log: str = "",
                   built_utc: str | None = None) -> Path:
@@ -90,6 +112,7 @@ def package_build(firmware: Path | None = None, *, repo: Path = ROOT, env: str =
     image = firmware.read_bytes()
     identity = application_identity(image)
     git = git_identity(repo)
+    embedded_identity_check(image, git)
     now = datetime.now(timezone.utc)
     built = built_utc or datetime.fromtimestamp(firmware.stat().st_mtime, timezone.utc).isoformat()
     manifest: dict[str, Any] = dict(
