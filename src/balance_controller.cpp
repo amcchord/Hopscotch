@@ -508,6 +508,8 @@ balance_math::FloorHomeInput BalanceController::floorHomeInput() const {
 void BalanceController::enterBalancing(float current_roll) {
     _lowering.reset();
     _lower_wheel_command = 0;
+    _lower_cancels = 0;
+    _signal_force_from_ms = 0.0f;
     _state = BalanceState::Balancing;
     _targets_initialized = false;   // gate fast task until Speed mode is ready
 
@@ -850,6 +852,7 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
     // Maneuvers in progress tolerate a lapse this long (inside the 300 ms link
     // failsafe); starting one still needs fresh input (pilot_valid).
     _pilot_lapse_ms = pilot_valid ? 0.0f : _pilot_lapse_ms + dt * 1000.0f;
+    if (pilot_valid) _signal_force_from_ms = 0.0f;
     const bool pilot_ok = pilot_valid || _pilot_lapse_ms < BALANCE_PILOT_LAPSE_MS;
     {
         uint32_t now0 = millis();
@@ -895,7 +898,9 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
 
     if (_state == BalanceState::Balancing && ch11_edge && !_lowering.active()) {
         const auto& cal = _arms->getCalibration();
-        if (_ramp_complete && _lowering.request(millis(), lowerInput(pilot_valid),
+        if (lowerCoolingDown()) {
+            Serial.println("[Balance] LOWER refused: settling after a canceled laydown");
+        } else if (_ramp_complete && _lowering.request(millis(), lowerInput(pilot_valid),
                                                cal.center_left, cal.center_right, fast_tip_selected)) {
             persistLearnedTrim(); // Save only the already-qualified ordinary balance estimate.
             Serial.printf("[Balance] %s LOWER requested: stop, prepare, fall forward, catch, descend\n",
@@ -916,9 +921,9 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
         _signal_calm_ms = 0.0f;
     }
     if (_state == BalanceState::Balancing && !_lowering.active()
-        && _pilot_lapse_ms >= BALANCE_SIGNAL_LOSS_LOWER_MS
+        && _pilot_lapse_ms >= BALANCE_SIGNAL_LOSS_LOWER_MS && !lowerCoolingDown()
         && (_signal_calm_ms >= BALANCE_SIGNAL_LOSS_CALM_MS
-            || _pilot_lapse_ms >= BALANCE_SIGNAL_LOSS_FORCE_MS)) {
+            || _pilot_lapse_ms - _signal_force_from_ms >= BALANCE_SIGNAL_LOSS_FORCE_MS)) {
         const auto& cal = _arms->getCalibration();
         if (_ramp_complete && _lowering.request(millis(), lowerInput(true),
                                                cal.center_left, cal.center_right, true)) {
@@ -950,7 +955,17 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
                 _lowering.reset();
                 return;
             }
-            _lowering.reset(); // Stop request timed out before leaving balance control.
+            if (_lowering.canceled()) {
+                // v16: a pre-commit fault returned the arms; keep balancing and
+                // let the operator (or the signal-loss rule) try again later.
+                if (_lower_cancels < 255) ++_lower_cancels;
+                _lower_cancel_ms = millis();
+                _signal_force_from_ms = _pilot_lapse_ms;
+                markEvent();
+                Serial.printf("[Balance] LOWER CANCELED (%s): arms back, still balancing (cancel %u)\n",
+                              _lowering.reason(), static_cast<unsigned>(_lower_cancels));
+            }
+            _lowering.reset(); // Stop request timed out or canceled before leaving balance control.
             _pilot.reset();    // Require fresh neutral before accepting driving again.
         } else if (_lowering.committed()) {
             _lower_wheel_command = _lowering.wheelCommand();
@@ -1464,7 +1479,8 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
             BALANCE_PILOT_READY_MS, BALANCE_PILOT_STOP_MS,
             BALANCE_PILOT_ARM_GAIN, BALANCE_PILOT_ARM_LIMIT, BALANCE_PILOT_ARM_TAU,
             BALANCE_PILOT_FAST_DECEL, BALANCE_PILOT_BRAKE_START_SPEED,
-            BALANCE_PILOT_BRAKE_FULL_SPEED, BALANCE_PILOT_ARM_BRAKE_LIMIT
+            BALANCE_PILOT_BRAKE_FULL_SPEED, BALANCE_PILOT_ARM_BRAKE_LIMIT,
+            BALANCE_PILOT_STOP_FORCE_MS
         };
         _pilot_input_valid = pilot_valid;   // logged raw: lapses stay visible
         // Standing drive tolerates the same short operator lapse as maneuvers
@@ -1480,7 +1496,11 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
             && fabsf(differential_velocity) < BALANCE_PILOT_STOP_TURN;
         const bool pilot_was_ready = _pilot.ready();
         const bool pilot_was_moving = _pilot.moving();
-        _pilot.update(pilot_allowed, pilot_calm, pilot_forward, pilot_turn, dt, pilot_config);
+        const bool pilot_settled = _ramp_complete && recovery_feedback_fresh && !recovering
+            && fabsf(_filtered_wheel_vel) < BALANCE_PILOT_SETTLED_SPEED
+            && fabsf(differential_velocity) < BALANCE_PILOT_SETTLED_SPEED * .5f
+            && fabsf(rate) < BALANCE_PILOT_SETTLED_RATE && eff_err < BALANCE_PILOT_SETTLED_ERR;
+        _pilot.update(pilot_allowed, pilot_calm, pilot_forward, pilot_turn, dt, pilot_config, pilot_settled);
         if (_lowering.active()) _pilot.handoffStoppedForLowering();
         _pilot_velocity_ff = _pilot.moving() ? _pilot.velocity() : 0;
         _pilot_measured_vel = _filtered_wheel_vel;
@@ -2339,7 +2359,10 @@ void BalanceController::dumpLog(Print* sink) {
             out.println("# lowering=experimental_ch11_forward_catch_v6 state:4 active_pilot_flag:64 phase_shift:8 phase_mask:15");
         else
             out.println("# lowering=experimental_ch11_forward_catch_v5 state:4 active_pilot_flag:64 phase_shift:8 phase_mask:15");
-        out.println("# lowering_phases=0:idle 1:stopping 2:forward_preparing 3:descending 4:ground_hold 5:retracting 6:reserved 7:complete 8:fault 9:committing 10:catching");
+        if (header.schema_version >= 14)   // v16 uses phase 6 (pre-commit cancel)
+            out.println("# lowering_phases=0:idle 1:stopping 2:forward_preparing 3:descending 4:ground_hold 5:retracting 6:canceling 7:complete 8:fault 9:committing 10:catching");
+        else
+            out.println("# lowering_phases=0:idle 1:stopping 2:forward_preparing 3:descending 4:ground_hold 5:retracting 6:reserved 7:complete 8:fault 9:committing 10:catching");
         out.println("# lowering_prepare=travel_rad:1.75 speed_rad_s:4 setpoint_ceiling:measured_start_tilt moving_handoff:1 timeout_ms:2000 backward_limit_deg:1.5 rate_min_dps:-35 rate_max_dps:15 wheel_limit_rad_s:6");
         if (header.schema_version >= 6)
             out.println("# lowering_departure=early_reach_rad:1.6 both_outward_speed_min_rad_s:0.3 both_load_below_nm:0.4 forward_drop_deg:0.5 forward_rate_min_dps:2 measured_wheel_handoff:1");
@@ -2437,6 +2460,20 @@ void BalanceController::dumpLog(Print* sink) {
                 out.printf("# signal_loss=standing_stop_hold_then_fast_lower lower_after_ms:%g settled_ms:%g settled_err_deg:%g settled_rate_dps:%g settled_needs_zero_request:1 force_after_ms:%g lowering_ignores_operator_stale:1 link_revoke_after_idle:1\n",
                            BALANCE_SIGNAL_LOSS_LOWER_MS, BALANCE_SIGNAL_LOSS_CALM_MS,
                            BALANCE_SIGNAL_LOSS_CALM_ERR, BALANCE_SIGNAL_LOSS_CALM_RATE, BALANCE_SIGNAL_LOSS_FORCE_MS);
+                out.printf("# standing_drive_stop=calm_ms:%g force_after_settled_ms:%g settled_wheel_rad_s:%g settled_rate_dps:%g settled_err_deg:%g\n",
+                           BALANCE_PILOT_STOP_MS, BALANCE_PILOT_STOP_FORCE_MS, BALANCE_PILOT_SETTLED_SPEED,
+                           BALANCE_PILOT_SETTLED_RATE, BALANCE_PILOT_SETTLED_ERR);
+#if BALANCE_LOWER_PRECOMMIT_CANCEL_V16
+                out.printf("# lowering_cancel=v16b backward_precommit_faults_return_arms:1 forward_or_wheel_faults_abort:1 max_reach_rad:%g cancel_phase:6 cancel_speed_rad_s:%g setpoint_cap_kept:1 abort_wheel_rad_s:%g abort_error_deg:%g cancel_timeout_ms:%u cooldown_ms:%u marker_at_cancel_end:1 signal_loss_force_restarts:1\n",
+                           balance_math::LowerConfig{}.cancel_max_reach, balance_math::LowerConfig{}.cancel_speed,
+                           balance_math::LowerConfig{}.cancel_abort_wheel, balance_math::LowerConfig{}.cancel_abort_error,
+                           static_cast<unsigned>(balance_math::LowerConfig{}.cancel_timeout_ms),
+                           static_cast<unsigned>(BALANCE_LOWER_CANCEL_COOLDOWN_MS));
+#endif
+#if BALANCE_LOWER_REBOUND_HOLD_V17
+                out.printf("# lowering_rebound_hold=v17 hold_arms_above_min_supported_tilt_deg:%g above_tilt_deg:%g applies:descending\n",
+                           balance_math::LowerConfig{}.rebound_hold_deg, balance_math::LowerConfig{}.rebound_hold_min_tilt);
+#endif
             }
             else
                 out.println("# standing_drive_acceleration=angle_k:8.8 rate_k:1.5 speed_k:3 speed_error_limit:8 accel_limit:100 handoff_rate:30");

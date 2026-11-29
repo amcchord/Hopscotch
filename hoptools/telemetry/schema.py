@@ -69,7 +69,7 @@ BALANCE_STATES: Dict[int, str] = {
 # lowering_phase_names(metadata) to honour the run's own line when present.
 LOWERING_PHASES: Dict[int, str] = {
     0: "idle", 1: "stopping", 2: "forward_preparing", 3: "descending",
-    4: "ground_hold", 5: "retracting", 6: "reserved", 7: "complete",
+    4: "ground_hold", 5: "retracting", 6: "canceling", 7: "complete",
     8: "fault", 9: "committing", 10: "catching",
 }
 

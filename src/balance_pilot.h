@@ -8,6 +8,9 @@ struct PilotConfig {
     float arm_gain, arm_limit, arm_tau;
     float fast_deceleration, brake_start_speed, brake_full_speed;
     float arm_brake_limit; // zero retains arm_limit for older offline bridges
+    // Reference stopped and the robot settled (looser than calm) this long:
+    // hand back to stationary PD anyway. Zero keeps the calm-only stop.
+    float stop_force_ms;
 };
 
 // CH2 commands average wheel velocity through the balance cascade. CH1 commands
@@ -22,8 +25,10 @@ public:
         return std::fabs(value) <= deadband ? 0
              : std::copysign((std::fabs(value)-deadband)/(1-deadband), value);
     }
+    // settled: looser than calm (not physically rolling); lets a stopped
+    // reference hand back to stationary PD despite the drive-mode limit cycle.
     void update(bool allowed, bool calm, float throttle, float steering, float dt,
-                const PilotConfig& c) {
+                const PilotConfig& c, bool settled = false) {
         const bool timing_ok = std::isfinite(dt) && dt > 0 && dt <= .1f;
         allowed = allowed && timing_ok && std::isfinite(throttle) && std::isfinite(steering);
         _forward_stick = stick(throttle, c.deadband);
@@ -66,12 +71,18 @@ public:
         _turning = _turn != 0;
         _capture_heading = _turning || was_turning;
         if (_moving) {
-            _stop_ms = timing_ok && calm && _velocity == 0 && _turn == 0
-                     && requested_velocity == 0 && requested_turn == 0
-                     ? _stop_ms + dt * 1000 : 0;
-            if (_stop_ms + .001f >= c.stop_ms) _moving = false;
+            const bool stopped = timing_ok && _velocity == 0 && _turn == 0
+                     && requested_velocity == 0 && requested_turn == 0;
+            _stop_ms = stopped && calm ? _stop_ms + dt * 1000 : 0;
+            // 2026-11-29 drive-s075: after any standing drive the acceleration
+            // law holds a +/-0.3-0.7 rad/s wheel limit cycle at rest, so the
+            // calm stop (|wheel| < 0.3 for 400 ms) never finished; once a 5 deg
+            // braking pause cleared ready, ready (same calm) never came back.
+            _settle_ms = stopped && (calm || settled) ? _settle_ms + dt * 1000 : 0;
+            if (_stop_ms + .001f >= c.stop_ms
+                || (c.stop_force_ms > 0 && _settle_ms + .001f >= c.stop_force_ms)) _moving = false;
         } else {
-            _stop_ms = 0;
+            _stop_ms = 0; _settle_ms = 0;
         }
     }
     // CH11 owns the stop request. Once its existing reference ramps reach
@@ -80,7 +91,7 @@ public:
     // BalanceLower still requires its independent calm dwell before arm motion.
     void handoffStoppedForLowering() {
         if (_velocity == 0 && _turn == 0) {
-            _moving = false; _stop_ms = 0;
+            _moving = false; _stop_ms = 0; _settle_ms = 0;
             _ready = false; _neutral_ms = 0;
         }
     }
@@ -115,7 +126,7 @@ private:
     static float approach(float value, float target, float rate, float dt) {
         return value + clamp(target-value, -rate*dt, rate*dt);
     }
-    float _velocity=0, _turn=0, _neutral_ms=0, _stop_ms=0;
+    float _velocity=0, _turn=0, _neutral_ms=0, _stop_ms=0, _settle_ms=0;
     float _forward_stick=0, _turn_stick=0;
     float _arm=0;
     bool _fast_braking=false;

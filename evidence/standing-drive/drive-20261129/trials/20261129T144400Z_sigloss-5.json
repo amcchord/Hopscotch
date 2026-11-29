@@ -1,0 +1,75 @@
+{
+ "label": "sigloss-5",
+ "short_s": 0.6,
+ "stick": 0.3,
+ "start_volts": 23.58,
+ "dir": "output/camera/20261129T144400Z_sigloss-5",
+ "short": {
+  "during": [
+   [
+    0.03,
+    2,
+    true,
+    true,
+    86.1
+   ]
+  ],
+  "after": [
+   [
+    0.0,
+    2,
+    true,
+    true,
+    86.2
+   ]
+  ],
+  "balancing_after": true
+ },
+ "long": {
+  "timeline": [
+   [
+    0.01,
+    2,
+    true,
+    true,
+    84.8
+   ],
+   [
+    3.97,
+    4,
+    true,
+    true,
+    83.8
+   ],
+   [
+    4.88,
+    0,
+    false,
+    false,
+    61.7
+   ]
+  ],
+  "disarmed": true,
+  "idle": true,
+  "final_lean": 66.3,
+  "seconds": 4.88
+ },
+ "end_reason": "lower_motion_limit",
+ "end_volts": 23.54,
+ "bal": "output/camera/20261129T144400Z_sigloss-5/run.bal",
+ "log_end_reason": "lower_motion_limit",
+ "log_states": [
+  [
+   3,
+   1
+  ],
+  [
+   2804,
+   2
+  ],
+  [
+   19045,
+   4
+  ]
+ ]
+}

@@ -38,7 +38,7 @@ Run these from the repository root with Python 3.9+ (standard library only).
 
 ## Full-rate samples
 
-Full-rate `samples.csv` files are **not committed**: together they are 63.8 MB,
+Full-rate `samples.csv` files are **not committed**: together they are 69.0 MB,
 which would push this directory past the ~30 MB budget. `build-dataset --full` regenerates
 complete bundles (`run.json`, `digest.csv`, `samples.csv`) into ignored `output/telemetry/runs/`.
 Each `run.json` records `provenance.samples_csv_sha256`, the SHA-256 of the exact
@@ -46,11 +46,11 @@ Each `run.json` records `provenance.samples_csv_sha256`, the SHA-256 of the exac
 
 ## Contents
 
-- Files scanned: 301 (`.csv`, `.wire`, `.serial`, `.bal` under `telemetry_logs/` and `evidence/`).
-- Balance telemetry files decoded: 216.
-- Distinct runs: 175; duplicate copies merged: 41 (a `.wire`/`.serial` and its cleaned `.csv`, re-exports of the same stored run, evidence copies).
+- Files scanned: 309 (`.csv`, `.wire`, `.serial`, `.bal` under `telemetry_logs/` and `evidence/`).
+- Balance telemetry files decoded: 224.
+- Distinct runs: 183; duplicate copies merged: 41 (a `.wire`/`.serial` and its cleaned `.csv`, re-exports of the same stored run, evidence copies).
   Duplicates are detected by identical decoded rows; every copy is listed in the run's provenance.
-- Committed size (runs + catalogs, excluding this README): 7.2 MB.
+- Committed size (runs + catalogs, excluding this README): 7.6 MB.
 
 Runs by source layout:
 
@@ -66,7 +66,7 @@ Runs by source layout:
 | apr12c | 12 |
 | apr12d | 19 |
 | bal2_schema13 | 2 |
-| bal2_schema14 | 29 |
+| bal2_schema14 | 37 |
 | device_export | 31 |
 | jul02 | 33 |
 
@@ -77,9 +77,9 @@ Outcome labels (heuristic):
 | balancing_at_log_limit | 20 |
 | ended_other | 1 |
 | ended_with_tilt_error | 4 |
-| fell | 42 |
-| lowering_aborted | 20 |
-| lowering_complete | 20 |
+| fell | 43 |
+| lowering_aborted | 21 |
+| lowering_complete | 26 |
 | never_balanced | 4 |
 | stopped_while_balanced | 64 |
 

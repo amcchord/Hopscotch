@@ -1,51 +1,43 @@
-# Current state — November 28, 2026 (night)
+# Current state — November 29, 2026 (morning)
 
-**Installed robot:** `784583e` (app1; standing-drive PI + pilot accel 10,
-signal-loss stop/hold/laydown, flat relative to floor home, schema 14),
-Bluetooth-only, `marked_valid`. app0 holds `9e468e7`. Settings/calibration
-not rewritten.
+**Installed robot:** `34e5aa9` in both slots (app0 active; GX12 posture
+controls, laydown v16b/v17, drive-mode handoff, schema 14), Bluetooth-only.
+Settings/calibration not rewritten.
 
-**Physical status (Nov 28, carpet, Bluetooth):** hop 48/48; quick laydown
-from a settled stand reliable. Standing drive tracks at stick 0.3 and 0.5
-(9.4 rad/s), max error 4.3°, no saturation. Short link stalls (≤ 1 s) now
-keep balancing; a long loss lays the robot down, but 2 of 4 such laydowns
-faulted in preparation and fell
-([evidence](../../evidence/standing-drive/drive-20261128/README.md)). Robot
-was left on its back, off; self-right first. Stop at 22 V resting (last 23.8 V).
+**Physical status (Nov 29, carpet, Bluetooth):** standing drive at stick 0.75
+and 1.0 completes (stop peaks 20 rad/s, max error 5.5°, no saturation); hard
+stops pause the sticks ~1-3.5 s until settled. Signal loss: short stalls ride
+through, long loss lays down and disarms. Quick laydown with the v17 rebound
+hold: 6/6 complete. The v16b backward cancel has not occurred on the robot yet.
+Robot flat and disarmed on fresh battery (24.8 V); stop at 22 V resting.
+[Evidence](../../evidence/standing-drive/drive-20261129/README.md).
 
-**GX12:** the radio already runs the reworked model and `hop.lua` v4.0 (CH3 =
-macro buttons, SA master arm, SD stand/lay); the firmware for it is on
-unmerged `codex/gx12-controls` (worktree `.claude/worktrees/gx12-controls-ff4857`).
-Do not drive the robot from the GX12 until that branch is merged and installed.
+**GX12:** firmware merged and installed; the radio already runs the matching
+model and `hop.lua` v4.0 (CH3 macros, SA master arm, SD stand/lay). Not yet
+exercised on the robot: run the hardware ladder in
+[RADIO_CONTROLS.md](../RADIO_CONTROLS.md) with Austin at the radio.
 
 **Next action:**
-1. Laydown faults before commit (prepare/reach) cancel instead of dropping:
-   arms back to Forward at a bounded speed, keep balancing, retry after settling
-   (`LowerPhase::Canceling`). Then rerun `scripts/link_signal_loss_trial.py`.
-2. Drive ladder at `--stick 0.75` and `1.0` (accel 10), then braking/turn rates.
-3. Review and merge `codex/gx12-controls`; install; check the radio on the robot.
-4. Arm motion while standing (operator CH4 → center-axis offset), not started.
+1. GX12 hardware ladder (SA arm/disarm, SD stand/lay, recovery, macros).
+2. Arm motion while standing (operator CH4 → center-axis offset), not started.
+3. Optional: retire the clean, merged `.claude/worktrees/gx12-controls-ff4857`.
 
-**Open findings:** emergency disarm with *unpowered* motors stalls the control
-task 15–19 ms (six CAN stop frames × 2 ms bounded transmit timeout; pre-existing,
-balance task unaffected) — confirm it vanishes with motor power on. The bridge
-drops some host→robot writes under OTA load (recovered by rewinds; up to 161
-per update) — a bounded retry in the bridge would smooth throughput. No BLE
-pairing/encryption (application HMAC only; unauthenticated `Disarm` by design).
-Bluetooth host→robot frames occasionally stall: ~0.2 % exceed 100 ms, and one
-stall exceeded 300 ms on Nov 28 (signal strength −85 to −91 dBm median).
+**Open findings:** each standing stop from ≥ 0.75 stick first speeds up 60-85 %
+(lean at release) — a softer release while still accelerating could cut it.
+Quick-laydown second falls reach -124 °/s against a 150 abort.
+`scripts/simulate_lowering.py` fails its `stale_feedback` assertion (stale case
+scheduled after completion). Emergency disarm with unpowered motors stalls the
+control task 15–19 ms. Bridge drops some writes under OTA load (rewinds).
+No BLE pairing/encryption (application HMAC only). Bluetooth host→robot frames
+occasionally stall (> 300 ms once on Nov 28).
 
-**Test-area camera:** `./hop camera` (UniFi Protect "Project Camera") gives
-snapshots, recordings and telemetry-aligned frames (±0.05 s); `./hop link
-watch --camera` records beside telemetry. Images are private. The view
-now covers the trial spot (robot ~3 m out on carpet). [Guide](../CAMERA.md).
+**Test-area camera:** `./hop camera` (UniFi Protect "Project Camera");
+images are private. [Guide](../CAMERA.md).
 
-**Balance work carried forward:** fast stand-up failed twice
-(`bailout_angle_error`); the slow comparison later failed lowering
-(`lower_wrong_direction`). Review it and the
-[arm/wheel recovery investigation](../../evidence/balance-recovery/rollaway-20260921/README.md)
-before a bounded recovery prototype; `telemetry/CATALOG.md` summarizes every run.
+**Balance work carried forward:** see the
+[arm/wheel recovery investigation](../../evidence/balance-recovery/rollaway-20260921/README.md);
+`telemetry/CATALOG.md` summarizes every run.
 
-**Security follow-up:** the Wi-Fi password appears in already-published historical
-Git documentation (removed from current files). Coordinate credential rotation;
+**Security follow-up:** the Wi-Fi password appears in already-published
+historical Git documentation. Coordinate credential rotation;
 [details](../archive/2026-09/CONSOLIDATION.md#existing-credential-history).

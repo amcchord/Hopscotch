@@ -272,6 +272,12 @@ private:
     float _lower_flat_ref = 0.0f;     // same reading, kept for this stand-up's laydown
     float _pilot_lapse_ms = 0.0f;
     float _signal_calm_ms = 0.0f;   // settled stand time, gates the signal-loss laydown
+    float _signal_force_from_ms = 0.0f;  // lapse at the last canceled laydown (force restarts)
+    uint8_t _lower_cancels = 0;          // pre-commit laydown cancels this stand
+    uint32_t _lower_cancel_ms = 0;       // when the last one finished
+    bool lowerCoolingDown() const {
+        return _lower_cancels && millis() - _lower_cancel_ms < BALANCE_LOWER_CANCEL_COOLDOWN_MS;
+    }
     balance_math::FloorHomeInput floorHomeInput() const;
     void beginTipTrajectory(bool fast_tip);
     float _arm_left_target  = 0.0f;

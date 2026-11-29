@@ -13,7 +13,8 @@ static const balance_math::PilotConfig config = {
     BALANCE_PILOT_READY_MS, BALANCE_PILOT_STOP_MS,
     BALANCE_PILOT_ARM_GAIN, BALANCE_PILOT_ARM_LIMIT, BALANCE_PILOT_ARM_TAU,
     BALANCE_PILOT_FAST_DECEL, BALANCE_PILOT_BRAKE_START_SPEED,
-    BALANCE_PILOT_BRAKE_FULL_SPEED, BALANCE_PILOT_ARM_BRAKE_LIMIT
+    BALANCE_PILOT_BRAKE_FULL_SPEED, BALANCE_PILOT_ARM_BRAKE_LIMIT,
+    BALANCE_PILOT_STOP_FORCE_MS
 };
 static void unlock(balance_math::BalancePilot& p) {
     for(int i=0;i<20;++i) p.update(true,true,0,0,.02f,config);
@@ -89,6 +90,35 @@ int main() {
         }
         assert(ticks>=65 && ticks<=75); // 20→0 reference: about 1.4 s, formerly 2.5 s
         assert(candidate.moving()); // measured calm still required before hold
+    }
+    { // 2026-11-29 drive-s075: the drive-mode limit cycle (|wheel| 0.3-0.7
+      // rad/s at rest) never satisfied the calm stop. A stopped reference with
+      // the robot settled hands back after stop_force_ms; still rolling
+      // (not settled) keeps drive mode, and ready still needs the strict calm.
+      const balance_math::PilotConfig forced=config;
+      balance_math::BalancePilot a, rolling;
+      unlock(a); unlock(rolling);
+      for(int i=0;i<60;++i) { a.update(true,true,.75f,0,.02f,forced); rolling.update(true,true,.75f,0,.02f,forced); }
+      for(int i=0;i<60;++i) { a.update(false,false,0,0,.02f,forced,true); rolling.update(false,false,0,0,.02f,forced,false); }
+      assert(a.velocity()==0 && !a.ready() && a.moving());          // braking pause cleared ready
+      const int force_ticks=static_cast<int>(BALANCE_PILOT_STOP_FORCE_MS/20);
+      int ticks=0;
+      while(a.moving() && ticks<200) { a.update(true,false,0,0,.02f,forced,true); rolling.update(true,false,0,0,.02f,forced,false); ++ticks; }
+      assert(!a.moving() && ticks>=force_ticks-60 && ticks<=force_ticks);   // settled time counts from the stop
+      assert(rolling.moving());                                         // physically rolling: no handoff
+      assert(!a.ready());
+      for(int i=0;i<19;++i) a.update(true,true,0,0,.02f,forced,true);
+      assert(!a.ready());
+      a.update(true,true,0,0,.02f,forced,true); assert(a.ready());       // strict calm dwell, as before
+      // An unsettled tick restarts the forced timer.
+      balance_math::BalancePilot b; unlock(b);
+      for(int i=0;i<60;++i) b.update(true,true,.75f,0,.02f,forced);
+      for(int i=0;i<200 && b.velocity()!=0;++i) b.update(true,false,0,0,.02f,forced,true);   // counts 1 settled tick
+      for(int i=0;i<force_ticks-2;++i) b.update(true,false,0,0,.02f,forced,true);
+      assert(b.moving());
+      b.update(true,false,0,0,.02f,forced,false);
+      for(int i=0;i<force_ticks-1;++i) { b.update(true,false,0,0,.02f,forced,true); assert(b.moving()); }
+      b.update(true,false,0,0,.02f,forced,true); assert(!b.moving());
     }
     balance_math::BalancePilot p;
     for(int i=0;i<500;++i) {
