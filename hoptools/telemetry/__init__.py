@@ -7,7 +7,7 @@ Public API (a contract for firmware tooling, simulators and agents):
 * ``balfile``  - ``read_bal(data) -> Run`` and ``encode_bal(...) -> bytes`` for the
                  raw on-robot ``/bal_log.bin`` (magic "BAL2").
 * ``csvlog``   - ``read_csv_log(path_or_text) -> Run`` for device CSV exports
-                 (schemas 1-13, raw or cleaned) and every historical CSV layout.
+                 (schemas 1-14, raw or cleaned) and every historical CSV layout.
 * ``model``    - ``Run`` dataclass and ``TelemetryError``.
 * ``bundle``   - ``write_bundle(run, out_dir)``, ``bundle_from_file(path, out_dir)``,
                  ``load_file(path)``: the Hopscotch Telemetry Format (HTF v1).

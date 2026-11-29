@@ -4,6 +4,35 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-28 — Lowering v14: rear acceleration, handoff settle, floor home
+
+Scope: fix the lowering margin found in the first BLE stand-ups; Austin
+authorized robot trials (no spotter) and asked for automatic arm floor-finding
+and a 23 V battery stop. Branch `codex/lower-commit-margin`: `f09facf`,
+`34809be`, `8e4e46e` (installed, app0, `marked_valid`), `4c1d591` (host).
+[Evidence](../../evidence/balance-lower/handoff-v14-20261128/README.md).
+
+- Root cause: rear-left RS05 (ID 30) intermittently ran at its ~20 rad/s²
+  default acceleration (5 of 15 surveyed runs, both earlier BLE runs), so the
+  upright controller reached ~6 rad/s before the lowering commit. Re-asserting
+  write-only `ACC_RAD` after the verified current limit fixed it (2/2 runs
+  symmetric; commit command back to 3.5 rad/s, 1.9 rad/s margin).
+- Also: 200 ms post-commit settle on the 6 rad/s limit; 200 ms operator-input
+  debounce in lowering (BLE frames >100 ms in ~0.2 % of samples); IMU timestamp
+  read-order race; floor home before every tip-up; schema 14.
+- Trials: trial 1 (`f09facf`) caught, then `lower_invalid_feedback` from an
+  operator gap; my script then disarmed it propped at ~58°, dropping it.
+  `34809be` refused every start (stale arm feedback after Speed setup).
+  Trial 3 (`8e4e46e`) floor-homed correctly, then a startup roll-away and
+  backward fall; my recovery nudge rolled it onto its back (script fixed).
+  Robot left upside down, disarmed, 24.1 V. No complete v14 lowering yet.
+
+Verification: native lowering/floor-home/motor-setup tests (replay fails on
+v13), offline lowering screen 329/329 unchanged, `check_project.sh` passed
+(`output/check_project_lower_v14d.log`). Production: three OTA installs over
+BLE; motion trials as above; no settings, calibration or trim writes. Next:
+right the robot, repeat stand-up + lowering on `8e4e46e`, then fast stand-up.
+
 ## 2026-11-28 — Actuator map and first Bluetooth stand-ups (carpet)
 
 Scope: authorized by Austin — gentle motion over the Bluetooth link to map the

@@ -61,3 +61,14 @@
   ignored `output/` or private `artifacts/`, never in Git or shared channels,
   and tools touch only `Project Camera`. Reconsider if a dedicated, non-home
   camera or hardware sync (LED/strobe) replaces it. [Camera](../CAMERA.md).
+- **Forward comes from the floor, not from arming.** Every tip-up first moves
+  each arm down until its torque shows floor contact and sets Forward 0.05 rad
+  above it (`balance_floor_home.h`). Arming position is not trusted: after an
+  abort the arms can rest off the floor. Hosts must never disarm a robot
+  propped on its arms; walk the arms back first. Reconsider if absolute arm
+  encoders or a mechanical home stop make the reference independent of setup.
+- **Hardware health is immediate; operator freshness is debounced.** During
+  supported lowering a motor/IMU/arming fault aborts at once, but a pilot-input
+  lapse (Bluetooth frames exceed 100 ms in ~0.2 % of samples) aborts only after
+  200 ms, inside the 300 ms link failsafe. Reconsider if the link's tail latency
+  falls well below 100 ms.

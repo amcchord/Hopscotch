@@ -12,6 +12,7 @@
 #include "balance_drive.h"
 #include "balance_lower.h"
 #include "balance_tip_up.h"
+#include "balance_floor_home.h"
 #include "balance_telemetry.h"
 
 enum class BalanceState : uint8_t {
@@ -257,6 +258,13 @@ private:
     const char* _tip_start_status = ""; // control-owned, bounded literal copied into network snapshot
     bool _fast_tip_run = false; // latched until the next new run, also saved per sample
     balance_math::TipInput tipInput(bool pilot_valid) const;
+    // Arms find the floor first; the tip trajectory (and its timeout) starts after.
+    balance_math::ArmFloorHome _floor_home;
+    bool _floor_homing = false;
+    bool _tip_fast_requested = false;
+    uint32_t _tip_begin_ms = 0;
+    balance_math::FloorHomeInput floorHomeInput() const;
+    void beginTipTrajectory(bool fast_tip);
     float _arm_left_target  = 0.0f;
     float _arm_right_target = 0.0f;
     float _arm_left_goal    = 0.0f;

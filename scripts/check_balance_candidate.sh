@@ -35,6 +35,8 @@ clang++ -std=c++17 -Wall -Wextra -Werror -Wno-unused-parameter -Itests/stubs -Is
 output/test_ground_drive
 clang++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/test_balance_lower.cpp -o output/test_balance_lower
 output/test_balance_lower
+clang++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/test_balance_floor_home.cpp -o output/test_balance_floor_home
+output/test_balance_floor_home
 clang++ -std=c++17 -Wall -Wextra -Werror -pthread -Isrc tests/test_network_safety.cpp -o output/test_network_safety
 output/test_network_safety
 clang++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/test_ota_progress.cpp -o output/test_ota_progress

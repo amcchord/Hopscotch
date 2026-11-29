@@ -392,6 +392,56 @@ int main() {
       r.in.torque_left=r.in.torque_right=0;
       for(int i=0;i<10;++i) { r.tick();assert(!r.lower.supported()); }
     }
+    { // v14 handoff settle: physical 2026-11-28 run 2 committed at 2.04/5.61
+      // rad/s; the right RS05 still read 6.08 one tick later while converging
+      // on the upright controller's final 6.07 command. V13 aborted there.
+      Rig r; r.in.tilt=87.885f; r.prepare();
+      r.in.tilt=83.146f; r.in.rate=-18.97f; r.in.error=2.63f;
+      r.in.arm_left=-1.671f; r.in.arm_right=1.639f;
+      r.in.velocity_left=-3.24f; r.in.velocity_right=3.21f;
+      r.in.wheel_left=2.04f; r.in.wheel_right=5.61f;
+      r.tick(false);
+      assert(r.lower.committed() && std::fabs(r.lower.wheelCommand()-3.825f)<.001f);
+      r.in.tilt=82.78f; r.in.rate=-23.65f; r.in.wheel_left=2.31f; r.in.wheel_right=6.08f;
+      r.tick(false); assert(r.lower.active());
+      r.in.wheel_left=2.61f; r.in.wheel_right=4.81f; r.in.rate=-24.9f;
+      r.tick(false); assert(r.lower.active());
+      r.in.wheel_left=r.in.wheel_right=3.6f; r.in.rate=-30;
+      for(int i=0;i<12;++i) r.tick(false);
+      assert(r.lower.active());
+      // After the 200 ms settle window the original immediate limit applies.
+      r.in.wheel_right=6.01f; r.tick(false);
+      assert(r.lower.phase()==LowerPhase::Fault && r.lower.wheelCommand()==0);
+      assert(std::strcmp(r.lower.reason(),"lower_motion_limit")==0); }
+    { // Within the window, overspeed must not persist for 60 ms ...
+      Rig r; r.commit(); r.in.wheel_right=6.2f;
+      r.tick(false); assert(r.lower.active());
+      r.tick(false); assert(r.lower.active());
+      r.tick(false); assert(r.lower.phase()==LowerPhase::Fault);
+      assert(std::strcmp(r.lower.reason(),"lower_motion_limit")==0); }
+    { // ... a dip below 6 restarts that timer ...
+      Rig r; r.commit();
+      for(float w:{6.2f,6.1f,5.9f,6.1f,6.05f}) { r.in.wheel_left=-w; r.tick(false); assert(r.lower.active()); }
+    }
+    { // ... and the hard ceiling still aborts on the first sample.
+      Rig r; r.commit(); r.in.wheel_left=-7.51f; r.tick(false);
+      assert(r.lower.phase()==LowerPhase::Fault);
+      assert(std::strcmp(r.lower.reason(),"lower_motion_limit")==0); }
+    { // v14 operator freshness: a Bluetooth pilot gap (2026-11-28 trial,
+      // mid-descent) no longer ends the maneuver unless it reaches 200 ms.
+      Rig r; r.in.operator_ok=false; assert(!r.lower.request(r.now,r.in,1.768f,-1.767f));
+      r.in.operator_ok=true; r.catchFall();
+      r.in.operator_ok=false;
+      for(int i=0;i<9;++i) { r.tick(); assert(r.lower.phase()==LowerPhase::Descending); }
+      r.in.operator_ok=true; r.tick(); assert(r.lower.phase()==LowerPhase::Descending);
+      r.in.operator_ok=false;
+      for(int i=0;i<9;++i) { r.tick(); assert(r.lower.active()); }  // timer restarted
+      r.tick(); assert(r.lower.phase()==LowerPhase::Fault && r.lower.wheelCommand()==0);
+      assert(std::strcmp(r.lower.reason(),"lower_operator_stale")==0); }
+    { // Hardware health is still an immediate fault, with its own reason.
+      Rig r; r.commit(); r.in.healthy=false; r.tick(false);
+      assert(r.lower.phase()==LowerPhase::Fault);
+      assert(std::strcmp(r.lower.reason(),"lower_invalid_feedback")==0); }
     { Rig r; r.prepare(); r.in.wheel_left=-6.2f; r.tick();
       assert(r.lower.phase()==LowerPhase::Fault && !r.lower.committed());
       assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0); }
@@ -459,5 +509,5 @@ int main() {
     for(float bad:{nan,6.1f,-6.1f,std::numeric_limits<float>::infinity()}) {
       auto out=lowerWheelCommand(bad,0); assert(out.fault && out.value==0);
     }
-    std::cout << "Lowering checks passed: prepare, deliberate forward departure, measured catch, independent arm hold, missed/false catch, faults, deadlines/rollover, landing and fast sender gate\n";
+    std::cout << "Lowering checks passed: prepare, v14 handoff settle and operator debounce, deliberate forward departure, measured catch, independent arm hold, missed/false catch, faults, deadlines/rollover, landing and fast sender gate\n";
 }

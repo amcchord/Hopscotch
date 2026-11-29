@@ -69,7 +69,7 @@ class SampleLayoutTests(unittest.TestCase):
         with self.assertRaisesRegex(TelemetryError, "240 bytes, got 220"):
             decode_sample(schema.encode_sample(full, 2))
         with self.assertRaises(TelemetryError):
-            decode_sample(bytes(240), schema=14)
+            decode_sample(bytes(240), schema=schema.CURRENT_SCHEMA + 1)
 
     def test_feature_bits_mask_fields_like_dumplog(self):
         raw = schema.encode_sample(sample(imu_age_ms=7), 13)
@@ -108,7 +108,7 @@ class BalFileTests(unittest.TestCase):
         self.assertEqual(len(data), 388 + 5 * 240)
         self.assertEqual(data[:4], b"BAL2")
         run = read_bal(data, source="unit.bal")
-        self.assertEqual(run.schema_version, 13)
+        self.assertEqual(run.schema_version, schema.CURRENT_SCHEMA)
         self.assertEqual(run.features, 65535)
         self.assertEqual(len(run.rows), 5)
         self.assertEqual(run.rows[3]["t_ms"], 60)

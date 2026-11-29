@@ -6,11 +6,21 @@ hold hands-off for --hold seconds (sticks centred) -> supported lowering ->
 disarm -> wait for the saved run -> download .bal into the camera directory.
 
 usage: scripts/link_standup_trial.py LABEL [--hold 20] [--fast] [--no-lower] [--port P]
+                                      [--min-volts 23.0]
+
+Battery: refuses to start at or below --min-volts (Austin: stop testing at
+23 V) and reports the resting voltage after the run.
+
+Never disarms a robot that is propped on its arms (an aborted lowering left
+it at ~58 deg; disarming then dropped it flat and left the arms 0.2 rad off
+the floor). It first walks the arms back to the Forward reference recorded
+while balancing (CH4 nudge, slow ramp), lowering the body under control.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -25,6 +35,75 @@ from hoptools.link.errors import LinkError  # noqa: E402
 from hoptools.link.record import JsonlRecorder  # noqa: E402
 
 F = P.StatusFlag
+DEADBAND_NORM = 50.0 / 819.0          # firmware default deadband (normalised)
+NUDGE_FULL_RAD = 2.0 * math.pi        # ARM_NUDGE_MAX_RAD
+
+
+def nudge_axis_for(rad: float) -> float:
+    """Raw CH4 axis value whose post-deadband nudge equals `rad` (left +, right -)."""
+    if rad == 0:
+        return 0.0
+    return math.copysign(DEADBAND_NORM + abs(rad) / NUDGE_FULL_RAD * (1.0 - DEADBAND_NORM), rad)
+
+
+def arm_positions(st: P.Status) -> tuple[float, float]:
+    m = {x["role"]: x for x in st.to_dict()["motors"]}
+    return m["arm_left"]["pos"], m["arm_right"]["pos"]
+
+
+def stand_up(link: RobotLink, tx: VirtualTransmitter, fast: bool, timeout: float) -> P.Status:
+    """Like tx.stand_up(), but reports a refused start (never left idle) within 3 s."""
+    tx.require_control()
+    tx.set(balance_select=True, fast_select=fast)
+    tx.wait_frames(3)
+    tx.pulse("execute")
+    t0, seen = time.monotonic(), False
+    while True:
+        tx.require_control()
+        st = link.status()
+        if st.balance_state or st.has(F.BALANCE_ACTIVE):
+            seen = True
+        elif seen:
+            raise LinkError(f"stand-up ended: {st.end_reason or 'unknown reason'}")
+        elif time.monotonic() - t0 > 3.0:
+            raise LinkError("tip-up refused: robot never left idle (check flat/still, feedback)")
+        if st.balance_state == 2:
+            return st
+        if time.monotonic() - t0 > timeout:
+            raise LinkError(f"timed out waiting for balancing: {st.to_dict()['balance_state_name']}")
+        time.sleep(0.05)
+
+
+def recover_to_floor(link: RobotLink, tx: VirtualTransmitter, forward: tuple[float, float],
+                     flat_tilt: float, rate_rad_s: float = 0.15) -> dict:
+    """Slowly return both arms to `forward` (absolute) so a propped body comes down.
+
+    Uses the ordinary arm controller (balance idle, arms still armed): CH4 nudge
+    is an offset from the arm positions held after the abort, mirrored left +/right -.
+    """
+    st = link.status()
+    left, right = arm_positions(st)
+    need = 0.5 * ((forward[0] - left) - (forward[1] - right))
+    if abs(need) > 2.5:
+        return dict(skipped=f"arm offset {need:+.2f} rad too large for nudge recovery")
+    out = dict(start_tilt=round(st.tilt, 2), nudge_rad=round(need, 3))
+    tx.set(arm_speed=-1.0, arm_nudge=0.0)
+    tx.wait_frames(5)
+    steps = max(1, int(abs(need) / rate_rad_s / 0.05))
+    for i in range(1, steps + 1):
+        tx.set(arm_nudge=nudge_axis_for(need * i / steps))
+        time.sleep(0.05)
+        if i % 4 == 0:
+            st = link.status()
+            if abs(st.rate) > 40:          # never chase a fast drop; hold here
+                out["held_at_rate"] = round(st.rate, 1)
+                break
+    time.sleep(1.5)
+    st = link.status()
+    out["end_tilt"] = round(st.tilt, 2)
+    out["flat"] = abs(st.tilt - flat_tilt) < 8.0
+    print("recovery:", out, flush=True)
+    return out
 
 
 def brief(st: P.Status) -> str:
@@ -42,6 +121,7 @@ def main() -> int:
     ap.add_argument("--fast", action="store_true")
     ap.add_argument("--no-lower", action="store_true", help="end by disarm (drops) instead of lowering")
     ap.add_argument("--port", default=None)
+    ap.add_argument("--min-volts", type=float, default=23.0)
     args = ap.parse_args()
 
     cam = ProjectCamera()
@@ -52,6 +132,11 @@ def main() -> int:
         if st.flags & (F.DRIVE_ARMED | F.ARM_ARMED | F.SAVING_LOG) or st.balance_state:
             print("robot not idle/disarmed:", st.to_dict()["flag_names"], st.to_dict()["balance_state_name"])
             return 2
+        result["start_volts"] = round(st.voltage, 2)
+        if not st.voltage > args.min_volts:
+            print(f"battery {st.voltage:.2f} V <= {args.min_volts} V: stop testing and charge")
+            return 3
+        flat_tilt = st.tilt
         link.note(f"ble {args.label}")
         link.stream(status_hz=10, live=True)
         with cam.record(label=args.label) as rec, \
@@ -64,13 +149,19 @@ def main() -> int:
             st = tx.arm()
             print("armed:", brief(st), flush=True)
             time.sleep(2.0)
+            forward = arm_positions(link.status())      # replaced by the homed value once balancing
             rec.note("stand_up requested")
             t0 = time.monotonic()
             try:
-                st = tx.stand_up(fast=args.fast, timeout=25.0)
+                st = stand_up(link, tx, args.fast, 25.0)
                 result["stand_up_s"] = round(time.monotonic() - t0, 2)
                 print(f"BALANCING after {result['stand_up_s']} s:", brief(st), flush=True)
                 rec.note("balancing")
+                time.sleep(3.0)                          # arms return to Forward while balancing
+                st = link.status()
+                if st.balance_state == 2:
+                    forward = arm_positions(st)
+                    result["forward_ref"] = [round(v, 3) for v in forward]
             except LinkError as exc:
                 result["stand_up_error"] = str(exc)
                 print("stand-up did not reach balancing:", exc, flush=True)
@@ -96,6 +187,18 @@ def main() -> int:
                     except LinkError as exc:
                         result["lower_error"] = str(exc)
                         print("lowering problem:", exc, flush=True)
+            time.sleep(0.5)
+            st = link.status()
+            # Only a body resting forward on its arms (an aborted lowering) is
+            # walked down. A backward fall (tilt past ~85 deg) must never be
+            # "recovered": on 2026-11-28 that nudge rolled the robot onto its back.
+            lean = st.tilt - flat_tilt
+            if (st.balance_state == 0 and st.has(F.ARM_ARMED) and 15 < lean < 75
+                    and abs(st.rate) < 5):
+                rec.note("recovering arms to floor")
+                result["recovery"] = recover_to_floor(link, tx, forward, flat_tilt)
+            elif st.balance_state == 0 and lean > 10:
+                result["recovery"] = dict(skipped=f"tilt {st.tilt:.1f} deg, rate {st.rate:.1f}: not propped forward")
             st = tx.disarm()
             rec.note("disarmed")
             print("disarmed:", brief(st), flush=True)
@@ -104,7 +207,10 @@ def main() -> int:
         st = link.wait_status(lambda s: not s.has(F.SAVING_LOG) and s.has(F.MAINTENANCE_ALLOWED), 20.0,
                               what="saved run")
         result["end_reason"] = st.end_reason
-        print("end_reason:", st.end_reason, flush=True)
+        result["end_volts"] = round(st.voltage, 2)
+        print("end_reason:", st.end_reason, f"battery {st.voltage:.2f} V", flush=True)
+        if st.voltage <= args.min_volts + 0.3:
+            print(f"battery near the {args.min_volts} V stop: plan to charge", flush=True)
         try:
             path = link.download_log(Path(result["dir"]) / "run.bal")
             result["bal"] = str(path)

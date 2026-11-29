@@ -37,6 +37,9 @@ public:
     // Record current motor positions as the Forward reference.
     // Call AFTER armArmMotors() with arms physically at Forward.
     void setForwardReference();
+    // Explicit Forward reference (absolute motor radians), e.g. the floor
+    // contact found by balance_math::ArmFloorHome before a stand-up.
+    void setForwardReference(float left, float right);
 
     void setCalibration(const ArmCalibration& cal) { _cal = cal; }
     const ArmCalibration& getCalibration() const { return _cal; }

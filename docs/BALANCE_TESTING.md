@@ -15,6 +15,11 @@ for updates and recovery; dated reports are historical evidence.
 
 ## Safety and Test Area
 
+- Stop testing when the battery reads 23 V at rest (Austin, 2026-11-28);
+  `scripts/link_standup_trial.py` refuses to start at or below `--min-volts 23.0`.
+- Never disarm a robot that is propped on its arms after an aborted run: it
+  drops and leaves the arms off the floor. Walk the arms back to Forward first
+  (the trial script does this). Every tip-up now finds the floor first (v14).
 - Use a clear, level area with several meters of travel in both directions.
 - Keep a spotter at the robot and keep the drive-disarm control immediately reachable.
 - Start with light taps. Run one genuinely large disturbance per test so the cause and recovery remain unambiguous.

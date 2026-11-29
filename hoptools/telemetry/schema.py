@@ -23,11 +23,11 @@ from typing import Any, Dict, List, Optional, Tuple
 # Binary constants
 # ---------------------------------------------------------------------------
 BAL_MAGIC = 0x324C4142            # b"BAL2" read little-endian
-CURRENT_SCHEMA = 13               # BALANCE_LOG_SCHEMA_VERSION in balance_controller.cpp
+CURRENT_SCHEMA = 14               # BALANCE_LOG_SCHEMA_VERSION in balance_controller.cpp
 MIN_BINARY_SCHEMA = 2
 SAMPLE_SIZE_V2 = 220
 SAMPLE_SIZE_V3 = 236
-SAMPLE_SIZE_V4 = 240              # schemas 4-13 share this layout
+SAMPLE_SIZE_V4 = 240              # schemas 4-14 share this layout
 HEADER_SIZE = 388                 # sizeof(BalanceLogFileHeader) on xtensa and host clang
 CONFIG_SNAPSHOT_SIZE = 224
 MAX_SAMPLES = 6000                # BALANCE_LOG_MAX_SAMPLES (firmware refuses larger files)
@@ -53,7 +53,7 @@ FEATURE_BITS: Dict[int, str] = {
     12: "lowering forward catch v2",
     13: "lowering forward catch v3",
     14: "CH6 fast tip-up (pilot_flags 128 marks a fast run)",
-    15: "lowering forward catch v4+ (schema 5-13 select v5-v13 policy text)",
+    15: "lowering forward catch v4+ (schema 5-14 select v5-v14 policy text)",
 }
 
 BALANCE_STATES: Dict[int, str] = {
@@ -102,7 +102,7 @@ DIAG_BITS: Dict[int, str] = {
 PILOT_FLAG_BITS: Dict[int, str] = {
     1: "ready", 2: "moving_or_braking", 4: "turning", 8: "fresh_rc_input",
     16: "drive_active_or_handoff", 32: "fast_braking", 64: "lowering_active",
-    128: "fast_tip_run", 4096: "fast_lowering",
+    128: "fast_tip_run", 4096: "fast_lowering", 8192: "arm_floor_homing",
 }
 LOWER_PHASE_SHIFT = 8
 LOWER_PHASE_MASK = 15
@@ -211,7 +211,7 @@ class Field:
         return out
 
 
-_B = "BAL2 schema 2-13"
+_B = "BAL2 schema 2-14"
 _LEGACY_ALL = "legacy CSV 2026-04-08..2026-07-03 (all layouts)"
 _LEGACY_ARM_TGT = "legacy CSV layouts apr12b, apr12c, apr12d, jul02"
 _LEGACY_DRIFT = "legacy CSV layouts apr09a..jul02 (not apr08)"
@@ -291,13 +291,13 @@ _SAMPLE_SPEC: List[Tuple[str, str, str, str, str, str, Tuple[str, ...], str, str
     ("yaw_corr", "f", "rad/s", "%.3f", "Yaw-sync correction mixed into the wheel commands.", _B, (), "", ""),
     ("bus_voltage", "f", "V", "%.2f", "Motor bus voltage.", _B, (), "", ""),
     ("total_current", "f", "A", "%.2f", "Total motor current.", _B, (), "", ""),
-    ("pilot_forward", "f", "stick", "%.4f", "Pilot forward/back stick (CH2), normalized -1..1 after deadband.", "BAL2 schema 3-13 when telemetry_features bit 6", (), "", ""),
-    ("pilot_steering", "f", "stick", "%.4f", "Pilot steering stick (CH1), normalized -1..1 after deadband.", "BAL2 schema 3-13 when telemetry_features bit 6", (), "", ""),
-    ("pilot_turn", "f", "rad/s", "%.4f", "Shaped pilot turn-rate command (wheel differential).", "BAL2 schema 3-13 when telemetry_features bit 6", (), "", ""),
+    ("pilot_forward", "f", "stick", "%.4f", "Pilot forward/back stick (CH2), normalized -1..1 after deadband.", "BAL2 schema 3-14 when telemetry_features bit 6", (), "", ""),
+    ("pilot_steering", "f", "stick", "%.4f", "Pilot steering stick (CH1), normalized -1..1 after deadband.", "BAL2 schema 3-14 when telemetry_features bit 6", (), "", ""),
+    ("pilot_turn", "f", "rad/s", "%.4f", "Shaped pilot turn-rate command (wheel differential).", "BAL2 schema 3-14 when telemetry_features bit 6", (), "", ""),
     ("pilot_flags", "I", "bitfield", "%lu", "Pilot/lowering status bits; lowering phase = (pilot_flags >> 8) & 15 (see decode_pilot_flags).",
-     "BAL2 schema 3-13 when telemetry_features bit 6", (), "", "PILOT_FLAG_BITS"),
+     "BAL2 schema 3-14 when telemetry_features bit 6", (), "", "PILOT_FLAG_BITS"),
     ("pilot_arm", "f", "fraction", "%.5f", "Planned arm center fraction after recovery priority, before the arm output filter.",
-     "BAL2 schema 4-13 when telemetry_features bit 8", (), "", ""),
+     "BAL2 schema 4-14 when telemetry_features bit 8", (), "", ""),
 ]
 
 _TYPE_NAMES = {"I": "uint32", "H": "uint16", "B": "uint8", "f": "float32"}
@@ -406,7 +406,7 @@ PROFILE_PREFIXES = ("prof_", "profile_", "stall_")
 
 
 def sample_size(schema: int) -> int:
-    """Sample size in bytes for a binary schema (2 -> 220, 3 -> 236, 4-13 -> 240)."""
+    """Sample size in bytes for a binary schema (2 -> 220, 3 -> 236, 4-14 -> 240)."""
     if schema == 2:
         return SAMPLE_SIZE_V2
     if schema == 3:
@@ -438,7 +438,7 @@ def present_fields(schema: Optional[int], features: Optional[int]) -> Tuple[str,
 def decode_sample(buf: bytes, schema: int = CURRENT_SCHEMA, features: Optional[int] = None) -> Dict[str, Any]:
     """Decode one raw ``BalanceSample`` record into a dict keyed by canonical name.
 
-    ``buf`` must be exactly 220 (schema 2), 236 (schema 3) or 240 (schema 4-13)
+    ``buf`` must be exactly 220 (schema 2), 236 (schema 3) or 240 (schema 4-14)
     bytes.  Floats are the exact float32 values as Python floats.  Fields the
     record (or its feature bits) does not carry are returned as ``None``; with
     ``features=None`` every field present in the layout is decoded.

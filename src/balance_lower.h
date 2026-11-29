@@ -1,6 +1,7 @@
 #pragma once
 #define BALANCE_LOWER_FORWARD_PREPARE_V5 1
 #define BALANCE_LOWER_FAST_RETURN_V10 1
+#define BALANCE_LOWER_HANDOFF_SETTLE_V14 1
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -22,7 +23,8 @@ struct LowerInput {
     float arm_left = 0, arm_right = 0;
     float velocity_left = 0, velocity_right = 0;
     float torque_left = 0, torque_right = 0;
-    bool healthy = false;
+    bool healthy = false;      // armed, fresh IMU and motor feedback, no motor fault
+    bool operator_ok = true;   // fresh pilot frame with both arm switches HIGH
 };
 
 struct LowerConfig {
@@ -44,6 +46,18 @@ struct LowerConfig {
     float forward_drop = 1.f, forward_rate = 2.f, launch_rate = 6.f;
     float calm_wheel = .65f, calm_rate = 4, calm_error = 2;
     float descent_rate = 12, abort_rate = 65, abort_wheel = 6;
+    // v14: the upright controller hands off while each RS05 speed loop is
+    // still converging on its last command. Physical 2026-11-28 run 2 read
+    // 5.61 -> 6.08 rad/s one tick after commit (run 1: 5.28 -> 5.70, then
+    // 4.81). Within the settle window only a hard ceiling or a sustained
+    // overspeed aborts; afterwards abort_wheel applies immediately again.
+    float handoff_wheel_abs = 7.5f;
+    uint32_t handoff_settle_ms = 200, handoff_overspeed_ms = 60;
+    // v14: Bluetooth link frames exceed the 100 ms pilot freshness in ~0.2 %
+    // of samples (max 143 ms seen); one such tick ended a 2026-11-28 descent.
+    // Hardware health stays immediate; operator input may lapse this long,
+    // inside the 300 ms link-loss failsafe that hard-aborts balance anyway.
+    uint32_t operator_stale_ms = 200;
     float flat_angle = 5, flat_rate = 5;
     uint32_t calm_ms = 500, contact_ms = 80, flat_ms = 600;
     uint32_t stop_timeout_ms = 14000, prepare_timeout_ms = 2000;
@@ -88,7 +102,7 @@ public:
     void reset() { *this = BalanceLower{}; }
 
     bool request(uint32_t now, const LowerInput& in, float center_left, float center_right, bool fast = false) {
-        if (active() || !valid(in) || !in.healthy
+        if (active() || !valid(in) || !in.healthy || !in.operator_ok
             || !std::isfinite(center_left) || !std::isfinite(center_right)
             || center_left * center_right >= 0
             || std::fabs(center_left) < 1 || std::fabs(center_left) > 2.5f
@@ -108,9 +122,15 @@ public:
         if (!valid(in) || !in.healthy || !std::isfinite(dt) || dt <= 0 || dt > .1f) {
             fail("lower_invalid_feedback"); return;
         }
-        if (in.tilt < -12 || in.tilt > 115 || std::fabs(in.rate) > c.abort_rate
-            || (_committed && (std::fabs(in.wheel_left) > c.abort_wheel
-                              || std::fabs(in.wheel_right) > c.abort_wheel))) {
+        _operator_stale_ms = in.operator_ok ? 0 : _operator_stale_ms+dt*1000;
+        if (_operator_stale_ms+.01f >= c.operator_stale_ms) { fail("lower_operator_stale"); return; }
+        const float wheel_peak = std::max(std::fabs(in.wheel_left), std::fabs(in.wheel_right));
+        _wheel_over_ms = _committed && wheel_peak > c.abort_wheel ? _wheel_over_ms+dt*1000 : 0;
+        const bool handoff_settling = _committed && now-_committed_ms <= c.handoff_settle_ms;
+        const bool wheel_limit = _committed && (handoff_settling
+            ? wheel_peak > c.handoff_wheel_abs || _wheel_over_ms+.01f >= c.handoff_overspeed_ms
+            : wheel_peak > c.abort_wheel);
+        if (in.tilt < -12 || in.tilt > 115 || std::fabs(in.rate) > c.abort_rate || wheel_limit) {
             fail("lower_motion_limit"); return;
         }
         // Do not continue a fall with either wheel persistently moving
@@ -357,7 +377,7 @@ private:
     float _return_blend = 0;
     bool _committed = false, _supported = false, _left_touched = false, _right_touched = false, _catch_started = false;
     float _left = 0, _right = 0, _sign_left = 0, _sign_right = 0, _wheel_command = 0;
-    float _wheel_opposite_ms = 0;
+    float _wheel_opposite_ms = 0, _wheel_over_ms = 0, _operator_stale_ms = 0;
     float _confirm_ms = 0, _progress_tilt = 0, _support_lost_ms = 0;
     float _prepare_tilt = 0, _launch_tilt = 0, _peak_fall_rate = 0;
     float _touch_left = 0, _touch_right = 0, _impact_min_tilt = 0;

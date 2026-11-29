@@ -395,6 +395,13 @@ void BalanceController::enterTippingUp(bool fast_tip) {
                                          BALANCE_SPEED_ACC_RAD, BALANCE_SPEED_CURRENT_LIMIT_A);
     bool ok_r = _motors->setDriveRunMode(MotorRole::BackRight, RobstrideRunMode::Speed,
                                          BALANCE_SPEED_ACC_RAD, BALANCE_SPEED_CURRENT_LIMIT_A);
+    // RS05 acceleration is write-only. Repeat it once both rear motors are
+    // enabled and quiet: ID 30 (configured first) intermittently stayed near
+    // the 20 rad/s^2 default (5 of 15 surveyed runs, both 2026-11-28 runs).
+    if (ok_l && ok_r) {
+        ok_l = _motors->reassertSpeedAcceleration(MotorRole::BackLeft, BALANCE_SPEED_ACC_RAD);
+        ok_r = _motors->reassertSpeedAcceleration(MotorRole::BackRight, BALANCE_SPEED_ACC_RAD);
+    }
     if (!ok_l || !ok_r) {
         _motors->setDriveRunMode(MotorRole::BackLeft,  RobstrideRunMode::CSP);
         _motors->setDriveRunMode(MotorRole::BackRight, RobstrideRunMode::CSP);
@@ -405,6 +412,45 @@ void BalanceController::enterTippingUp(bool fast_tip) {
     _speed_mode_active = true;
     _last_speed_refresh_ms = millis();
 
+    // Find the floor with both arms before any tip motion: the Forward
+    // reference otherwise depends on where the arms were when they armed.
+    const ArmCalibration& home_cal = _arms->getCalibration();
+    if (!_floor_home.start(millis(), floorHomeInput(), home_cal.center_left, home_cal.center_right)) {
+        _tip_start_status = _floor_home.reason();
+        exitSpeedMode();
+        Serial.printf("[Balance] Tip-up REFUSED: %s\n", _tip_start_status);
+        return;
+    }
+    _floor_homing = true;
+    _tip_fast_requested = fast_tip;
+    _fast_tip_pending = false;
+    _fast_tip_run = fast_tip;   // marks the run in telemetry from its first sample
+    _fast_tip = balance_math::FastTipUp{};
+    _tip_start_status = "Finding floor";
+    _state = BalanceState::TippingUp;
+    _targets_initialized = false;
+    _arm_left_target = _floor_home.left();
+    _arm_right_target = _floor_home.right();
+    _arm_tip_left_goal = _arm_left_goal = _arm_left_target;
+    _arm_tip_right_goal = _arm_right_goal = _arm_right_target;
+    _arm_ramp_speed = 0.0f;
+    _arms_reached_tip = false;
+    _tip_begin_ms = millis();
+    _arms->setOverrideTargets(_arm_left_target, _arm_right_target, _floor_home.speed());
+    Serial.printf("[Balance] FINDING FLOOR before %s tip-up (arms L=%.2f R=%.2f)\n",
+                  fast_tip ? "FAST" : "SLOW", _arm_left_target, _arm_right_target);
+
+    if (!startLog()) {
+        _tip_start_status = "Start refused: telemetry start failed";
+        _state = BalanceState::Idle;
+        _targets_initialized = false;
+        exitSpeedMode();
+        _arms->clearOverride();
+        Serial.println("[Balance] Tip-up REFUSED: telemetry start failed");
+    }
+}
+
+void BalanceController::beginTipTrajectory(bool fast_tip) {
     // setDriveRunMode blocks the same task that processes motor feedback, and
     // synchronous parameter reads discard unrelated motion replies. Qualify
     // the fast start on subsequent control ticks, after real feedback returns.
@@ -414,9 +460,7 @@ void BalanceController::enterTippingUp(bool fast_tip) {
     if (fast_tip) _fast_tip_start.request(millis());
     _tip_start_status = fast_tip ? _fast_tip_start.status() : "Slow tip-up started";
     _fast_tip_run = fast_tip;
-
-    _state = BalanceState::TippingUp;
-    _targets_initialized = false;
+    _tip_begin_ms = millis();
 
     float fwd_l = _arms->getForwardLeft();
     float fwd_r = _arms->getForwardRight();
@@ -434,15 +478,27 @@ void BalanceController::enterTippingUp(bool fast_tip) {
 
     Serial.printf("[Balance] TIPPING UP %s (wheels pre-switched to Speed)  arm goal: L=%.2f R=%.2f\n",
                   fast_tip ? "FAST experimental" : "SLOW", _arm_left_goal, _arm_right_goal);
+}
 
-    if (!startLog()) {
-        _tip_start_status = "Start refused: telemetry start failed";
-        _state = BalanceState::Idle;
-        _targets_initialized = false;
-        exitSpeedMode();
-        _arms->clearOverride();
-        Serial.println("[Balance] Tip-up REFUSED: telemetry start failed");
+balance_math::FloorHomeInput BalanceController::floorHomeInput() const {
+    balance_math::FloorHomeInput in;
+    in.tilt = _tilt_angle; in.rate = _drive_gyro_rate;
+    const auto& left = _motors->getMotor(MotorRole::ArmLeft);
+    const auto& right = _motors->getMotor(MotorRole::ArmRight);
+    in.arm_left = left.position; in.arm_right = right.position;
+    in.torque_left = left.torque; in.torque_right = right.torque;
+    const uint32_t imu_sample_us = _last_imu_sample_us; // before micros(); see lowerInput()
+    in.healthy = _motors->isDriveArmed() && _motors->isArmArmed()
+        && balance_math::fresh(micros(), imu_sample_us, BALANCE_IMU_STALE_US);
+    // Torque/position come from the commanded arms; the wheels only hold, and
+    // their slow rotating discovery cannot meet a 100 ms bound here.
+    for (const auto* m : {&left, &right})
+        in.healthy = in.healthy && m->online && m->enabled && millis() - m->last_feedback_ms <= 100;
+    for (int i = 0; i < NUM_MOTORS; ++i) {
+        const auto& m = _motors->getMotor(i);
+        in.healthy = in.healthy && m.enabled && !m.has_fault && !m.errors;
     }
+    return in;
 }
 
 void BalanceController::enterBalancing(float current_roll) {
@@ -631,6 +687,7 @@ void BalanceController::hardAbort(const char* reason) {
     if (prev == BalanceState::Idle) return;
     if (prev == BalanceState::TippingUp) _tip_start_status = reason;
     _fast_tip_pending = false;
+    _floor_homing = false;
 
     // A run that balanced long enough has a converged equilibrium estimate
     // even if it ended in a fall -- keep the knowledge.
@@ -698,8 +755,12 @@ balance_math::LowerInput BalanceController::lowerInput(bool pilot_valid) const {
     in.arm_right = right.position - _arms->getForwardRight();
     in.velocity_left = left.velocity; in.velocity_right = right.velocity;
     in.torque_left = left.torque; in.torque_right = right.torque;
-    in.healthy = pilot_valid && _motors->isDriveArmed() && _motors->isArmArmed()
-        && balance_math::fresh(micros(), _last_imu_sample_us, BALANCE_IMU_STALE_US);
+    // Read the 200 Hz task's IMU timestamp before micros(): a sample stored
+    // in between would otherwise be newer than "now" and wrap to stale.
+    const uint32_t imu_sample_us = _last_imu_sample_us;
+    in.healthy = _motors->isDriveArmed() && _motors->isArmArmed()
+        && balance_math::fresh(micros(), imu_sample_us, BALANCE_IMU_STALE_US);
+    in.operator_ok = pilot_valid; // debounced by BalanceLower (v14), not a hardware fault
     for (int i = 0; i < NUM_MOTORS; ++i) {
         const auto& motor = _motors->getMotor(i);
         in.healthy = in.healthy && motor.enabled && motor.online && !motor.has_fault
@@ -719,8 +780,9 @@ balance_math::TipInput BalanceController::tipInput(bool pilot_valid) const {
     in.left_velocity = left.velocity; in.right_velocity = right.velocity;
     in.wheel_left = _motors->getMotor(MotorRole::BackLeft).velocity;
     in.wheel_right = _motors->getMotor(MotorRole::BackRight).velocity;
+    const uint32_t imu_sample_us = _last_imu_sample_us; // before micros(); see lowerInput()
     in.healthy = pilot_valid && _motors->isDriveArmed() && _motors->isArmArmed()
-        && balance_math::fresh(micros(), _last_imu_sample_us, BALANCE_IMU_STALE_US);
+        && balance_math::fresh(micros(), imu_sample_us, BALANCE_IMU_STALE_US);
     for (int i = 0; i < _motors->motorCount(); ++i) {
         const auto& m = _motors->getMotor(i);
         in.healthy = in.healthy && m.online && m.enabled && !m.has_fault && !m.errors
@@ -734,6 +796,7 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
                                 float pilot_forward, float pilot_turn, bool pilot_valid,
                                 bool fast_tip_selected) {
     if (!_motors || !_arms) return;
+    if (_state != BalanceState::TippingUp) _floor_homing = false; // every abort/cancel path
     {
         uint32_t now0 = millis();
         if (_last_update_ms != 0 && now0 - _last_update_ms > 200) {
@@ -836,6 +899,32 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
         break;
 
     case BalanceState::TippingUp: {
+        if (_floor_homing) {
+            _floor_home.step(millis(), dt, floorHomeInput());
+            if (_floor_home.failed()) {
+                _floor_homing = false;
+                _last_outer_diag |= BAL_DIAG_SAFETY_EXIT;
+                logSample(tilt, rate);
+                hardAbort(_floor_home.reason());
+                return;
+            }
+            _arm_left_target = _floor_home.left();
+            _arm_right_target = _floor_home.right();
+            _arms->setOverrideTargets(_arm_left_target, _arm_right_target, _floor_home.speed());
+            const uint32_t now_home = millis();
+            if (now_home - _last_speed_refresh_ms >= BALANCE_TIPUP_SPEED_REFRESH_MS) {
+                _last_speed_refresh_ms = now_home;
+                _motors->sendDriveSpeed(MotorRole::BackLeft,  0.0f);
+                _motors->sendDriveSpeed(MotorRole::BackRight, 0.0f);
+            }
+            if (_floor_home.done()) {
+                _floor_homing = false;
+                _arms->setForwardReference(_floor_home.forwardLeft(), _floor_home.forwardRight());
+                beginTipTrajectory(_tip_fast_requested);
+            }
+            logSample(tilt, rate);
+            break;
+        }
         if (_fast_tip_run) {
             // Ordinary discovery rotates over 8 slots (~160 ms), which cannot
             // satisfy this maneuver's 100 ms all-motor freshness guard. Request
@@ -922,7 +1011,7 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
         float arm_err_r = fabsf(_arm_right_target - _arm_tip_right_goal);
         bool arms_done = (arm_err_l < 0.05f && arm_err_r < 0.05f)
                       && armsAtGoal(_arm_tip_left_goal, _arm_tip_right_goal);
-        if (now_tip - _log_start_ms > (_fast_tip_run ? BALANCE_FAST_TIP_TIMEOUT_MS : BALANCE_TIP_TIMEOUT_MS)) {
+        if (now_tip - _tip_begin_ms > (_fast_tip_run ? BALANCE_FAST_TIP_TIMEOUT_MS : BALANCE_TIP_TIMEOUT_MS)) {
             _last_outer_diag |= BAL_DIAG_SAFETY_EXIT;
             logSample(tilt, rate);
             hardAbort("tip-up timeout / arm tracking");
@@ -1942,6 +2031,7 @@ void BalanceController::logSample(float roll_deg, float roll_rate_dps) {
                   | (_lowering.active() ? 64 : 0)
                   | (_fast_tip_run ? 128 : 0)
                   | (_lowering.fast() ? 4096 : 0)
+                  | (_floor_homing ? 8192 : 0)
                   | (static_cast<uint32_t>(_lowering.phase()) << 8);
     s.pilot_arm = _pilot_arm_applied;
     _log_count++;
@@ -2142,7 +2232,9 @@ void BalanceController::dumpLog(Print* sink) {
     }
     if (header.schema_version >= 5 && (header.reserved & 32768)) {
         // Metadata-only policy revisions retain historical exports exactly.
-        if (header.schema_version >= 13)
+        if (header.schema_version >= 14)
+            out.println("# lowering=experimental_ch11_forward_catch_v14 state:4 active_pilot_flag:64 phase_shift:8 phase_mask:15");
+        else if (header.schema_version >= 13)
             out.println("# lowering=experimental_ch11_forward_catch_v13 state:4 active_pilot_flag:64 phase_shift:8 phase_mask:15");
         else if (header.schema_version >= 12)
             out.println("# lowering=experimental_ch11_forward_catch_v12 state:4 active_pilot_flag:64 phase_shift:8 phase_mask:15");
@@ -2176,6 +2268,10 @@ void BalanceController::dumpLog(Print* sink) {
         out.println("# lowering_rate=roll_rate_uses_fast_tau_s:0.006 while_pilot_phase_nonzero:1 ordinary_balance_filter_unchanged:1");
         if (header.schema_version >= 8)
             out.println("# lowering_limits=target_lead_rad:0.24 lower_rad_s:0.24 retract_rad_s:0.30 wheel_stop_accel_rad_s2:3 wheel_command_abs_rad_s:6 body_abs_rate_dps:65 owner_timeout_ms:100 motor_feedback_ms:100 wheel_wrong_sign_ms:100 wheel_sign_start_ms:150");
+        if (header.schema_version >= 14)
+            out.println("# lowering_handoff=committed_wheel_abs_rad_s:6 settle_ms:200 settle_wheel_ceiling_rad_s:7.5 settle_overspeed_ms:60 speed_setup:current_limit_then_acc_rad acc_rad_reassert_after_both_rear:1 operator_stale_ms:200 operator_fault:lower_operator_stale");
+        if (header.schema_version >= 14)
+            out.println("# arm_floor_home=before_every_tip_up:1 pilot_flag:8192 speed_rad_s:0.5 max_lead_rad:0.12 max_travel_rad:2.2 contact_nm:0.45 contact_ms:40 backoff_rad:0.05 max_abs_tilt_deg:15 max_abs_rate_dps:20 max_nose_rise_deg:2 timeout_ms:6000 health:armed_imu_arm_feedback_100ms tip_timeout_from:trajectory_start forward_reference:floor_contact");
         else
             out.println("# lowering_limits=target_lead_rad:0.24 lower_rad_s:0.16 retract_rad_s:0.30 wheel_stop_accel_rad_s2:3 wheel_command_abs_rad_s:6 body_abs_rate_dps:65 owner_timeout_ms:100 motor_feedback_ms:100 wheel_wrong_sign_ms:100 wheel_sign_start_ms:150");
         if (header.schema_version >= 13)

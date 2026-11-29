@@ -1,26 +1,26 @@
 # Current state — November 28, 2026
 
-**Installed robot:** `cebe0ad` (app1), Bluetooth-only default build,
-`boot_health: marked_valid`. app0 holds `36ff017`. Balance, lowering and motor
-algorithms are unchanged from v13 (`7c32bd7`). Settings, calibration and trim
-were never rewritten.
+**Installed robot:** `8e4e46e` (app0, lowering v14, schema 14), Bluetooth-only,
+`boot_health: marked_valid`. app1 holds `34809be`. Every tip-up now finds the
+floor with both arms first. Settings, calibration and trim never rewritten.
 
-**Physical status (Nov 28, carpet, over Bluetooth):** actuators mapped and
-verified ([map](../FIRMWARE.md#actuator-map-physically-verified-2026-11-28)).
-Normal-speed stand-up worked 2/2 (balancing ~8.9 s, settled 85.7°, RMS
-0.17–0.39°). Supported lowering worked 1/2: run 2 aborted at commit with
-`lower_motion_limit` (rear-right 6.08 rad/s vs 6.0 limit) and dropped onto its
-arms undamaged. [Journal](JOURNAL.md).
+**Physical status (Nov 28, carpet, Bluetooth):** actuators mapped
+([map](../FIRMWARE.md#actuator-map-physically-verified-2026-11-28)). Stand-up
+5 of 6 (one startup roll-away, backward fall on v14). Rear-left acceleration
+fixed (symmetric 2/2). A complete v14 lowering is **not yet observed**.
+**Robot is upside down** after trial 3 and needs righting by hand.
+[v14 evidence](../../evidence/balance-lower/handoff-v14-20261128/README.md).
+Stop testing at 23 V resting (last 24.1 V).
 
 **Core2 bridge:** flashed from `8e1ea48` (Core2 v1.1, CH9102 on
 `/dev/cu.usbserial-5A490613411`); connects automatically at MTU 247, 15 ms.
 
 **Next action:**
-1. Lowering margin: the rear-left wheel lags during forward-preparing (RMS
-   1.2–1.3 rad/s vs 0.2–0.3 right), pushing the right wheel near the 6 rad/s
-   commit limit. Fix in firmware (emulator/sim first) before relying on it.
-2. Standing drive at ~10 % stick with `scripts/link_standup_trial.py` as the
-   base; Core2 STOP and GX12 override checks still untested with a person.
+1. Right the robot; repeat stand-up + lowering on `8e4e46e`
+   (`scripts/link_standup_trial.py`) until a v14 lowering completes.
+2. Startup roll-away (setpoint offset hits +6° clamp): see the
+   [Sept investigation](../../evidence/balance-recovery/rollaway-20260921/README.md).
+3. Then fast stand-up (CH6) speed/stability, toward a "hop" and drive-away.
 
 **Open findings:** emergency disarm with *unpowered* motors stalls the control
 task 15–19 ms (six CAN stop frames × 2 ms bounded transmit timeout; pre-existing,
@@ -28,6 +28,9 @@ balance task unaffected) — confirm it vanishes with motor power on. The bridge
 drops some host→robot writes under OTA load (recovered by rewinds; up to 161
 per update) — a bounded retry in the bridge would smooth throughput. No BLE
 pairing/encryption (application HMAC only; unauthenticated `Disarm` by design).
+Bluetooth pilot frames exceed the 100 ms standing-drive freshness in ~0.2 % of
+samples (max 143 ms): expect brief standing-drive pauses until the bridge's
+host→robot drops are fixed.
 
 **Test-area camera:** `./hop camera` (UniFi Protect "Project Camera") gives
 snapshots, recordings and telemetry-aligned frames (±0.05 s); `./hop link
