@@ -291,7 +291,8 @@ void BalanceController::balanceTick(const RawImuData& imu, float dt) {
     const float pd_command = _kp * angle_err - _kd * _gyro_rate;
     const balance_math::DriveConfig drive_config = {
         BALANCE_DRIVE_ANGLE_K, BALANCE_DRIVE_RATE_K, BALANCE_DRIVE_SPEED_K,
-        BALANCE_DRIVE_ERROR_LIMIT, BALANCE_DRIVE_ACCEL_LIMIT, BALANCE_DRIVE_HANDOFF_RATE
+        BALANCE_DRIVE_ERROR_LIMIT, BALANCE_DRIVE_ACCEL_LIMIT, BALANCE_DRIVE_HANDOFF_RATE,
+        BALANCE_DRIVE_SPEED_KI, BALANCE_DRIVE_SPEED_I_LIMIT, BALANCE_DRIVE_SPEED_I_BAND
     };
     const auto drive = _pilot_drive.step(_pilot_driving, angle_err, _drive_gyro_rate,
         _pilot_measured_vel, _pilot_velocity_ff, pd_command, _last_motor_vel,
@@ -424,6 +425,7 @@ void BalanceController::enterTippingUp(bool fast_tip) {
     _floor_homing = true;
     _flat_tilt = _tilt_angle;           // lying flat and still (floor home precondition)
     _flat_tilt_valid = std::isfinite(_flat_tilt);
+    _lower_flat_ref = _flat_tilt_valid ? _flat_tilt : 0.0f;
     _tip_fast_requested = fast_tip;
     _fast_tip_pending = false;
     _fast_tip_run = fast_tip;   // marks the run in telemetry from its first sample
@@ -714,6 +716,20 @@ void BalanceController::abortTipUp(const char* reason, float tilt) {
     hardAbort(reason);
 }
 
+bool BalanceController::ridesThroughSignalLoss() {
+    switch (_state) {
+    case BalanceState::Balancing:
+    case BalanceState::Lowering:
+    case BalanceState::ReturningArms:
+        return true;
+    case BalanceState::TippingUp:
+        abortTipUp("signal loss", static_cast<float>(_tilt_angle)); // lowers on the arms if propped
+        return _state != BalanceState::Idle;
+    default:
+        return false;
+    }
+}
+
 void BalanceController::hardAbort(const char* reason) {
     BalanceState prev = _state;
     if (prev == BalanceState::Idle) return;
@@ -793,6 +809,7 @@ balance_math::LowerInput BalanceController::lowerInput(bool pilot_valid) const {
     in.healthy = _motors->isDriveArmed() && _motors->isArmArmed()
         && balance_math::fresh(micros(), imu_sample_us, BALANCE_IMU_STALE_US);
     in.operator_ok = pilot_valid; // debounced by BalanceLower (v14), not a hardware fault
+    in.flat_ref = _lower_flat_ref;
     for (int i = 0; i < NUM_MOTORS; ++i) {
         const auto& motor = _motors->getMotor(i);
         in.healthy = in.healthy && motor.enabled && motor.online && !motor.has_fault
@@ -887,8 +904,34 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
             Serial.println("[Balance] LOWER refused: wait for settled startup and healthy armed feedback");
         }
     }
+    // Signal loss while standing: the pilot has already ramped the request to
+    // zero; without fresh input for 1 s, lay down with the quick laydown.
+    // Retried every tick until accepted (settled startup, healthy, stopped).
+    if (_state == BalanceState::Balancing && !_lowering.active()) {
+        const bool calm = _pilot.velocity() == 0.0f
+            && fabsf(_effective_setpoint - tilt) < BALANCE_SIGNAL_LOSS_CALM_ERR
+            && fabsf(rate) < BALANCE_SIGNAL_LOSS_CALM_RATE;
+        _signal_calm_ms = calm ? _signal_calm_ms + dt * 1000.0f : 0.0f;
+    } else {
+        _signal_calm_ms = 0.0f;
+    }
+    if (_state == BalanceState::Balancing && !_lowering.active()
+        && _pilot_lapse_ms >= BALANCE_SIGNAL_LOSS_LOWER_MS
+        && (_signal_calm_ms >= BALANCE_SIGNAL_LOSS_CALM_MS
+            || _pilot_lapse_ms >= BALANCE_SIGNAL_LOSS_FORCE_MS)) {
+        const auto& cal = _arms->getCalibration();
+        if (_ramp_complete && _lowering.request(millis(), lowerInput(true),
+                                               cal.center_left, cal.center_right, true)) {
+            persistLearnedTrim();
+            markEvent();
+            Serial.printf("[Balance] SIGNAL LOSS %.0f ms (calm %.0f ms): FAST LOWER requested\n",
+                          _pilot_lapse_ms, _signal_calm_ms);
+        }
+    }
     if (_lowering.active()) {
-        _lowering.step(millis(), dt, lowerInput(pilot_valid));
+        // A laydown is the safe outcome of signal loss, so stale operator input
+        // no longer aborts one (hardware health still does, at once).
+        _lowering.step(millis(), dt, lowerInput(true));
         if (_lowering.phase() == balance_math::LowerPhase::Fault) {
             _last_outer_diag |= BAL_DIAG_SAFETY_EXIT;
             logSample(tilt, rate);
@@ -2330,7 +2373,10 @@ void BalanceController::dumpLog(Print* sink) {
             out.println("# lowering_fast=ch6_high_above:0.5 low_or_center:normal latched_at_lower_CH11_accept:1 fast_lower_pilot_flag:4096 supported_only:1 blend_ms:600 normal_speed_rad_s:0.24 fast_speed_rad_s:1.80 normal_motor_rad_s:0.30 fast_motor_rad_s:2.25 normal_descent_dps:12 fast_descent_dps:50 taper_tilt_deg:20:5 rate_ease_start_fraction:0.6 fast_target_lead_rad:0.06 unloaded_pause_above_deg:15 unloaded_below_nm:0.2 catch_and_final_retraction_unchanged:1");
         else if (header.schema_version >= 10)
             out.println("# lowering_fast=ch6_high_above:0.5 low_or_center:normal latched_at_lower_CH11_accept:1 fast_lower_pilot_flag:4096 supported_only:1 blend_ms:600 normal_speed_rad_s:0.24 fast_speed_rad_s:0.60 normal_motor_rad_s:0.30 fast_motor_rad_s:0.75 normal_descent_dps:12 fast_descent_dps:20 taper_tilt_deg:35:15 catch_and_final_retraction_unchanged:1");
-        out.println("# lowering_flat=angle_deg:5 rate_dps:5 wheel_rad_s:0.65 confirm_ms:600 arms_measured_forward_rad:0.06");
+        if (header.schema_version >= 14)
+            out.println("# lowering_flat=angle_deg:5 rate_dps:5 wheel_rad_s:0.65 confirm_ms:600 arms_measured_forward_rad:0.06 relative_to:floor_home_flat_tilt bound_deg:8");
+        else
+            out.println("# lowering_flat=angle_deg:5 rate_dps:5 wheel_rad_s:0.65 confirm_ms:600 arms_measured_forward_rad:0.06");
     } else if (header.reserved & 32768) {
         out.println("# lowering=experimental_ch11_forward_catch_v4 state:4 active_pilot_flag:64 phase_shift:8 phase_mask:15");
         out.println("# lowering_phases=0:idle 1:stopping 2:preparing 3:descending 4:ground_hold 5:retracting 6:reserved 7:complete 8:fault 9:committing 10:catching");
@@ -2375,13 +2421,25 @@ void BalanceController::dumpLog(Print* sink) {
         if (header.reserved & 512) {
             if (header.reserved & 1024) {
                 out.println("# standing_drive=ch1_ch2_progressive_braking_v5");
-                out.println("# standing_drive_limits=velocity_rad_s:20 turn_rad_s:4.5 accel:6 decel:8 turn_accel:18");
+                if (header.schema_version >= 14) // current limits; v14 began with accel 6
+                    out.printf("# standing_drive_limits=velocity_rad_s:%g turn_rad_s:%g accel:%g decel:%g turn_accel:%g\n",
+                               BALANCE_PILOT_MAX_VEL, BALANCE_PILOT_MAX_TURN, BALANCE_PILOT_ACCEL,
+                               BALANCE_PILOT_DECEL, BALANCE_PILOT_TURN_ACCEL);
+                else
+                    out.println("# standing_drive_limits=velocity_rad_s:20 turn_rad_s:4.5 accel:6 decel:8 turn_accel:18");
                 out.println("# standing_drive_brake=fast_decel:20 start_reference_rad_s:4 full_reference_rad_s:8 low_speed_decel:8 arm_brake_limit_fraction:0.0666667 active_flag:32");
             } else {
                 out.println("# standing_drive=ch1_ch2_damped_acceleration_arms_v4");
                 out.println("# standing_drive_limits=velocity_rad_s:20 turn_rad_s:4.5 accel:6 decel:8 turn_accel:18");
             }
-            out.println("# standing_drive_acceleration=angle_k:8.8 rate_k:1.5 speed_k:3 speed_error_limit:8 accel_limit:100 handoff_rate:30");
+            if (header.schema_version >= 14) {
+                out.println("# standing_drive_acceleration=angle_k:8.8 rate_k:1.5 speed_k:4.5 speed_ki:2 speed_i_limit:3 speed_i_band:2 speed_error_limit:8 accel_limit:100 handoff_rate:30 pilot_lapse_ms:200");
+                out.printf("# signal_loss=standing_stop_hold_then_fast_lower lower_after_ms:%g settled_ms:%g settled_err_deg:%g settled_rate_dps:%g settled_needs_zero_request:1 force_after_ms:%g lowering_ignores_operator_stale:1 link_revoke_after_idle:1\n",
+                           BALANCE_SIGNAL_LOSS_LOWER_MS, BALANCE_SIGNAL_LOSS_CALM_MS,
+                           BALANCE_SIGNAL_LOSS_CALM_ERR, BALANCE_SIGNAL_LOSS_CALM_RATE, BALANCE_SIGNAL_LOSS_FORCE_MS);
+            }
+            else
+                out.println("# standing_drive_acceleration=angle_k:8.8 rate_k:1.5 speed_k:3 speed_error_limit:8 accel_limit:100 handoff_rate:30");
             out.println("# standing_drive_rate_filter=tau_s:0.006 fresh_sample_dt:1 stationary_filter_unchanged:1");
             out.println("# standing_drive_learning=max_abs_velocity_error:1 velocity_p:0");
             out.println("# standing_drive_arms=gain:0.008333333 limit_fraction:0.1 tau_s:0.08 recovery_priority:1");

@@ -62,6 +62,15 @@ private:
 struct DriveConfig {
     float angle_gain, rate_gain, speed_gain, speed_error_limit;
     float acceleration_limit, handoff_rate;
+    // Speed-error integral while driving (0 disables). Sustaining a speed on
+    // carpet needs a steady lean; P alone held it with a speed deficit
+    // (2026-11-28: 32-64 % forward, 6-17 % backward of the request).
+    // No default member initializers: the ESP32 toolchain is C++11, where
+    // they make this a non-aggregate. Pass 0, 0 to disable.
+    float speed_integral_gain, speed_integral_limit;
+    // Integrate only within this speed error (rad/s): the non-minimum-phase
+    // lean-up lag (~1 s) otherwise winds it up (+30 % overshoot at stick 0.3).
+    float speed_integral_band;
 };
 struct DriveResult { float raw, speed, acceleration; bool active; };
 
@@ -70,7 +79,8 @@ struct DriveResult { float raw, speed, acceleration; bool active; };
 // equilibrium estimator; the existing outer integral remains the learned bias.
 class BalanceDrive {
 public:
-    void reset() { _speed=0; _active=false; _handoff=false; }
+    void reset() { _speed=0; _speed_integral=0; _active=false; _handoff=false; }
+    float speedIntegral() const { return _speed_integral; }
     DriveResult step(bool enabled, float angle_error, float body_rate,
                      float measured_speed, float target_speed, float pd_command,
                      float previous_command, float dt, float max_speed,
@@ -82,19 +92,23 @@ public:
             reset(); return {0,0,0,false};
         }
         if (enabled) {
-            if (!_active) _speed=clamp(previous_command,-max_speed,max_speed);
+            if (!_active) { _speed=clamp(previous_command,-max_speed,max_speed); _speed_integral=0; }
             _active=true; _handoff=false;
+            if (c.speed_integral_gain > 0 && std::fabs(measured_speed-target_speed) < c.speed_integral_band)
+                _speed_integral=clamp(_speed_integral+(measured_speed-target_speed)*dt,
+                                      -c.speed_integral_limit,c.speed_integral_limit);
             // Bound the travel demand separately; balance still has the full
             // configured acceleration and common-speed authority to catch lean.
             float acceleration = c.angle_gain*angle_error-c.rate_gain*body_rate
                 + c.speed_gain*clamp(measured_speed-target_speed,
-                                     -c.speed_error_limit,c.speed_error_limit);
+                                     -c.speed_error_limit,c.speed_error_limit)
+                + c.speed_integral_gain*_speed_integral;
             acceleration=clamp(acceleration,-c.acceleration_limit,c.acceleration_limit);
             const float raw=_speed+acceleration*dt;
             _speed=clamp(raw,-max_speed,max_speed); // actuator anti-windup
             return {raw,_speed,acceleration,true};
         }
-        if (_active) { _active=false; _handoff=true; }
+        if (_active) { _active=false; _handoff=true; _speed_integral=0; }
         if (_handoff) {
             const float target=clamp(pd_command,-max_speed,max_speed);
             _speed+=clamp(target-_speed,-c.handoff_rate*dt,c.handoff_rate*dt);
@@ -105,7 +119,7 @@ public:
         return {pd_command,_speed,0,false};
     }
 private:
-    float _speed=0;
+    float _speed=0, _speed_integral=0;
     bool _active=false, _handoff=false;
 };
 }

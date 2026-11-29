@@ -4,6 +4,37 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-28 — Standing drive ladder; signal loss lays the robot down (robot off)
+
+Austin: continue the driving tests (battery re-installed; robot and camera
+moved to mid-carpet); later chose "stop, then lay down" on signal loss.
+Branch `codex/drive-tracking` (`1ba63ef` … `784583e`), merged to `main`.
+Installed `784583e` (app1, `marked_valid`; app0 `9e468e7`). Battery
+24.46 → 23.83 V. [Evidence](../../evidence/standing-drive/drive-20261128/README.md).
+
+- Speed loop: P (k 3 → 4.5) left 6–64 % of the request; PI (ki 2, limit 3 rad)
+  integrating only within 2 rad/s of the request reaches it without windup.
+  Stick 0.3 and 0.5 (9.4 rad/s) tracked, max error 4.3°, zero saturation,
+  laydowns complete. Pilot acceleration 6 → 10 rad/s² (a fitted model put
+  this ahead of a lean feedforward). Pilot test bound fixed (fast braking).
+- A > 300 ms Bluetooth stall hard-aborted balance and dropped the robot.
+  Signal loss while standing now stops, holds and (1 s loss, 2 s settled,
+  forced at 5 s) quick-lays down; laydowns ignore stale operator input; link
+  revoke waits for idle (release/disarm/radio override still immediate);
+  flat is relative to the floor-home reading. `scripts/link_signal_loss_trial.py`.
+  Short stalls: 4/4 kept balancing. Long loss: 1/4 complete; 2 faulted in
+  laydown preparation and fell (still the old outcome), 1 retract timeout (fixed).
+- Saved-run metadata prints drive limits and the signal-loss rule from config
+  for schema 14 (a run recorded before an upgrade but exported after would show
+  the new values; trial scripts download first).
+- Checks: `check_project.sh` passed after each firmware change (130 host tests,
+  both builds); 10 raw runs archived, dataset rebuilt (`validate-dataset` OK).
+  The GX12 rework is on `codex/gx12-controls` (separate session), **not merged**;
+  its new model is already on the radio.
+
+Next: cancel (not drop) a laydown that faults before commit; then the drive
+ladder at 0.75 and 1.0.
+
 ## 2026-11-28 — Pushed; standing-drive groundwork (robot off, charging)
 
 Austin: commit and push everything; next is aggressive driving and arm motion

@@ -109,14 +109,19 @@ reports the robot's channel map; `hoptools.link.rc` names the controls.
   switches are LOW, and the radio (if linked) has both arm switches LOW.
   Granting sets "rearm required": the link must send switches LOW before HIGH.
 - **Freshness:** frames older than 300 ms make the active source "link down",
-  which triggers the existing RC-loss failsafe (balance hard abort, drive
-  emergency stop, arm hold). Standing drive additionally requires ≤100 ms age.
+  which triggers the RC-loss failsafe shared with the GX12: drive emergency
+  stop and arm hold when idle; while balancing the robot stops, holds, and
+  after 1 s without fresh input lays itself down (quick laydown); a tip-up
+  lowers on its arms. Standing drive additionally requires ≤100 ms age.
 - **Revocation** (back to radio, all motors disarmed, rearm required): stale for
   1 s, BLE disconnect, a new session (`Hello` from any host, or lost
   authentication), `RcRelease` (it wins over an `RcTake` in the same control
   tick), `Disarm`, USB/web disarm, or **radio override** — while the radio is linked, any change of either radio arm switch
   (CH9/CH10) hands control back to the radio. Flick an arm switch on the GX12 to
-  stop an agent.
+  stop an agent. While balance is active, a staleness/disconnect/new-session
+  revoke waits until the laydown leaves it idle (the link counts as down
+  meanwhile, so a new session cannot drive); release, disarm and radio override
+  never wait.
 - Frames with any channel outside 172–1811 are rejected and counted.
 
 ## Telemetry

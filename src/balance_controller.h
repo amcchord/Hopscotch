@@ -74,6 +74,10 @@ public:
 
     void forceEngage();
     void hardAbort(const char* reason);
+    // Global signal loss (link or CRSF down): true when balance keeps control
+    // and finishes safely by itself (hold, then quick laydown; a tip-up lowers
+    // on its arms). False: the caller hard-aborts as before.
+    bool ridesThroughSignalLoss();
 
     float getTiltAngle() const { return _tilt_angle; }
     float getGyroRate() const { return _gyro_rate; }
@@ -265,7 +269,9 @@ private:
     uint32_t _tip_begin_ms = 0;
     float _flat_tilt = 0.0f;          // lying-flat reading at this tip-up's floor home
     bool _flat_tilt_valid = false;
+    float _lower_flat_ref = 0.0f;     // same reading, kept for this stand-up's laydown
     float _pilot_lapse_ms = 0.0f;
+    float _signal_calm_ms = 0.0f;   // settled stand time, gates the signal-loss laydown
     balance_math::FloorHomeInput floorHomeInput() const;
     void beginTipTrajectory(bool fast_tip);
     float _arm_left_target  = 0.0f;

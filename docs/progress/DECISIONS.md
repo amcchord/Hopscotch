@@ -67,11 +67,15 @@
   abort the arms can rest off the floor. Hosts must never disarm a robot
   propped on its arms; walk the arms back first. Reconsider if absolute arm
   encoders or a mechanical home stop make the reference independent of setup.
-- **Hardware health is immediate; operator freshness is debounced.** During
-  supported lowering a motor/IMU/arming fault aborts at once, but a pilot-input
-  lapse (Bluetooth frames exceed 100 ms in ~0.2 % of samples) aborts only after
-  200 ms, inside the 300 ms link failsafe. Reconsider if the link's tail latency
-  falls well below 100 ms.
+- **Hardware health is immediate; operator loss lays the robot down.** A
+  motor/IMU/arming fault, an arm-switch disarm, STOP or a radio override aborts
+  at once. Signal loss while standing (link or GX12; Bluetooth stalls exceeded
+  300 ms on 2026-11-28 and the old hard abort dropped the robot) instead stops
+  the drive request, holds balance, and after 1 s without fresh input runs the
+  quick laydown; a laydown in progress no longer aborts on stale input, and a
+  tip-up lowers on its arms. A staleness/disconnect link revoke waits until
+  balance is idle. Reconsider if a laydown proves less safe than a fall
+  somewhere (e.g. near an edge) or the link becomes reliably sub-100 ms.
 - **A failed stand-up lowers itself.** A tip-up fault with the body propped
   on its arms returns them slowly (0.5 rad/s) so the body comes down under
   control; host scripts wait for balance idle before any disarm. Maneuvers in

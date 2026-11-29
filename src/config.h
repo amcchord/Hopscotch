@@ -423,10 +423,23 @@ static constexpr float BALANCE_RECOIL_BLEND_MS = 120.0f;
 static constexpr float BALANCE_RECOIL_MULTIPLIER = 2.0f;
 
 // Standing drive v3: speed requests use an acceleration controller after settling.
+// Signal loss while standing (2026-11-28): the pilot ramps the request to
+// zero and balance holds; still no fresh input after this long -> quick laydown.
+static constexpr float BALANCE_SIGNAL_LOSS_LOWER_MS = 1000.0f;
+// ...and only from a settled stand (sigloss-1: a laydown 0.24 s after the stop
+// vibrated past the preparation rate limit and dropped the robot). Settled:
+// zero drive request, balance error and body rate small, for this long (the
+// proven quick laydowns started 2 s after the stop). No wheel term: after a
+// drive the stationary loop rolls back to its held position at ~1 rad/s for
+// seconds (sigloss-3); the laydown's own 250 ms calm check still gates wheels.
+static constexpr float BALANCE_SIGNAL_LOSS_CALM_MS = 2000.0f;
+static constexpr float BALANCE_SIGNAL_LOSS_CALM_ERR = 2.0f;     // deg
+static constexpr float BALANCE_SIGNAL_LOSS_CALM_RATE = 6.0f;   // deg/s
+static constexpr float BALANCE_SIGNAL_LOSS_FORCE_MS = 5000.0f; // never settles: lay down anyway
 static constexpr float BALANCE_PILOT_DEADBAND = 0.06f;
 static constexpr float BALANCE_PILOT_MAX_VEL = 20.0f;
 static constexpr float BALANCE_PILOT_MAX_TURN = 4.5f;
-static constexpr float BALANCE_PILOT_ACCEL = 6.0f;
+static constexpr float BALANCE_PILOT_ACCEL = 10.0f;   // was 6 (2026-11-28: ~2.4 deg lean at 6; pause at 5 deg)
 static constexpr float BALANCE_PILOT_DECEL = 8.0f;
 // Faster braking while moving quickly; taper back to the proven rate near rest.
 static constexpr float BALANCE_PILOT_FAST_DECEL = 20.0f;
@@ -443,7 +456,10 @@ static constexpr float BALANCE_PILOT_PAUSE_ERR = 5.0f;
 static constexpr float BALANCE_PILOT_PAUSE_RATE = 30.0f;
 static constexpr float BALANCE_DRIVE_ANGLE_K = 8.8f; // wheel rad/s^2 per body degree
 static constexpr float BALANCE_DRIVE_RATE_K = 1.5f;
-static constexpr float BALANCE_DRIVE_SPEED_K = 3.0f;
+static constexpr float BALANCE_DRIVE_SPEED_K = 4.5f;   // was 3.0 (2026-11-28 tracking)
+static constexpr float BALANCE_DRIVE_SPEED_KI = 2.0f;  // wheel rad/s^2 per rad of speed-error integral
+static constexpr float BALANCE_DRIVE_SPEED_I_LIMIT = 3.0f; // rad: at most 6 rad/s^2 (~0.7 deg of lean)
+static constexpr float BALANCE_DRIVE_SPEED_I_BAND = 2.0f;  // rad/s: integrate only near the requested speed
 // Driving needs less phase lag than the original stationary rate filter.
 // Actual fresh-sample dt is used; startup/stationary filtering stays unchanged.
 static constexpr float BALANCE_DRIVE_RATE_TAU = 0.006f;

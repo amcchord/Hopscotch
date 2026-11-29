@@ -1,29 +1,30 @@
-# Current state — November 28, 2026
+# Current state — November 28, 2026 (night)
 
-**Installed robot:** `270d8a9` (app1; lowering v14 + quick laydown v15, floor
-home v2, fast tip 2.2 s, wrap-safe tilt filter, schema 14), Bluetooth-only,
-`marked_valid`. app0 holds `b67618d`. Settings/calibration not rewritten; the
-balance trim is learned and persisted by the firmware as designed.
+**Installed robot:** `784583e` (app1; standing-drive PI + pilot accel 10,
+signal-loss stop/hold/laydown, flat relative to floor home, schema 14),
+Bluetooth-only, `marked_valid`. app0 holds `9e468e7`. Settings/calibration
+not rewritten.
 
-**Physical status (Nov 28, carpet, Bluetooth):** hop (CH6 fast stand-up)
-48/48 balanced and settled; on the installed trim rule 32/32, landing error
-≤ 1°, settled ~3.5–5 s after the request
-([hop evidence](../../evidence/hop/reliability-20261128/README.md)). Quick
-laydown (CH6 HIGH at the lowering request) 8/8, request → flat 2.6 s; normal
-laydown after hops 50–83 %. Self-right from its back works (hard final drop).
-After a crash, reboot before standing up. Stop at 22 V resting (last ~22.6 V).
+**Physical status (Nov 28, carpet, Bluetooth):** hop 48/48; quick laydown
+from a settled stand reliable. Standing drive tracks at stick 0.3 and 0.5
+(9.4 rad/s), max error 4.3°, no saturation. Short link stalls (≤ 1 s) now
+keep balancing; a long loss lays the robot down, but 2 of 4 such laydowns
+faulted in preparation and fell
+([evidence](../../evidence/standing-drive/drive-20261128/README.md)). Robot
+was left on its back, off; self-right first. Stop at 22 V resting (last 23.8 V).
 
-**Core2 bridge:** flashed from `8e1ea48` (Core2 v1.1, CH9102 on
-`/dev/cu.usbserial-5A490613411`); connects automatically at MTU 247, 15 ms.
+**GX12:** the radio already runs the reworked model and `hop.lua` v4.0 (CH3 =
+macro buttons, SA master arm, SD stand/lay); the firmware for it is on
+unmerged `codex/gx12-controls` (worktree `.claude/worktrees/gx12-controls-ff4857`).
+Do not drive the robot from the GX12 until that branch is merged and installed.
 
-**Next action:** (robot off, battery charging)
-1. Install `codex/standing-drive` (standing drive tolerates 200 ms link lapses).
-2. Drive ladder with `scripts/link_drive_trial.py`: `--stick` 0.15 → 0.3 →
-   0.5 → 0.75 → 1.0; advance while max error < 5° (pilot pause), no inner
-   saturation and tracking holds. Then raise `BALANCE_PILOT_ACCEL` (6 rad/s²)
-   and arm assist for aggressive starts/stops.
-3. Arm motion while standing: operator CH4 → center-axis arm offset with the
-   equilibrium schedule compensating (not yet implemented).
+**Next action:**
+1. Laydown faults before commit (prepare/reach) cancel instead of dropping:
+   arms back to Forward at a bounded speed, keep balancing, retry after settling
+   (`LowerPhase::Canceling`). Then rerun `scripts/link_signal_loss_trial.py`.
+2. Drive ladder at `--stick 0.75` and `1.0` (accel 10), then braking/turn rates.
+3. Review and merge `codex/gx12-controls`; install; check the radio on the robot.
+4. Arm motion while standing (operator CH4 → center-axis offset), not started.
 
 **Open findings:** emergency disarm with *unpowered* motors stalls the control
 task 15–19 ms (six CAN stop frames × 2 ms bounded transmit timeout; pre-existing,
@@ -31,9 +32,8 @@ balance task unaffected) — confirm it vanishes with motor power on. The bridge
 drops some host→robot writes under OTA load (recovered by rewinds; up to 161
 per update) — a bounded retry in the bridge would smooth throughput. No BLE
 pairing/encryption (application HMAC only; unauthenticated `Disarm` by design).
-Bluetooth pilot frames exceed the 100 ms standing-drive freshness in ~0.2 % of
-samples (max 143 ms): expect brief standing-drive pauses until the bridge's
-host→robot drops are fixed.
+Bluetooth host→robot frames occasionally stall: ~0.2 % exceed 100 ms, and one
+stall exceeded 300 ms on Nov 28 (signal strength −85 to −91 dBm median).
 
 **Test-area camera:** `./hop camera` (UniFi Protect "Project Camera") gives
 snapshots, recordings and telemetry-aligned frames (±0.05 s); `./hop link

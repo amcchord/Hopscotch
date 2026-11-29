@@ -228,7 +228,9 @@ class VirtualTransmitter:
         """Stops sending entirely, then (unless release=False) sends RcRelease and Disarm.
 
         `release=False` only stops the frames, simulating a lost heartbeat:
-        the robot fails safe after 300 ms and revokes control after 1 s.
+        the robot fails safe after 300 ms and revokes control after 1 s (a
+        balancing robot first lays itself down; the revoke waits for idle).
+        `start()` resumes the frames.
         """
         if self._closed:
             return
