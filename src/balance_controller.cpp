@@ -223,8 +223,8 @@ void BalanceController::balanceTick(const RawImuData& imu, float dt) {
             const float sensor_dt = uint32_t(imu.sample_us - _last_imu_sample_us) * 1e-6f;
             const float alpha = powf(COMPLEMENTARY_ALPHA, sensor_dt * BALANCE_LOOP_HZ);
             const float gyro_alpha = powf(0.92f, sensor_dt * BALANCE_LOOP_HZ);
-            _tilt_angle = alpha * (_tilt_angle + gyro_raw * sensor_dt)
-                        + (1.0f - alpha) * accel_angle;
+            _tilt_angle = balance_math::complementaryTilt(_tilt_angle, gyro_raw, sensor_dt,
+                                                          accel_angle, alpha);
             _gyro_rate = (1.0f - gyro_alpha) * gyro_raw + gyro_alpha * _gyro_rate;
             _drive_gyro_rate = _drive_rate_filter.update(gyro_raw, sensor_dt, BALANCE_DRIVE_RATE_TAU);
         }
