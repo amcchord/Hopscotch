@@ -64,6 +64,12 @@ struct LowerConfig {
     // inside the 300 ms link-loss failsafe that hard-aborts balance anyway.
     uint32_t operator_stale_ms = 200;
     uint32_t prepare_rate_ms = 40;   // two 50 Hz ticks beyond the preparation rate limits
+    // v14: 100 -> 40 ms. After a hop the arms are already at -1.60 rad and
+    // moving at 3.3 rad/s at commit, so they meet the floor ~100 ms later;
+    // 5 of 6 hybrid22 lowerings saw that impact inside the blind window and
+    // aborted on the rebound as unsupported. Load still needs arm > 1.5 rad,
+    // >= 0.4 Nm and a decelerating fall.
+    uint32_t first_load_delay_ms = 40;
     float flat_angle = 5, flat_rate = 5;
     uint32_t calm_ms = 500, contact_ms = 80, flat_ms = 600;
     uint32_t stop_timeout_ms = 14000, prepare_timeout_ms = 2000;
@@ -226,7 +232,7 @@ public:
                     enter(LowerPhase::Catching, now);
                 else if (elapsed > c.launch_timeout_ms) { fail("lower_no_forward_fall"); break; }
             }
-            const bool seek_load = _catch_started && now - _catch_start_ms >= 100
+            const bool seek_load = _catch_started && now - _catch_start_ms >= c.first_load_delay_ms
                 && (_left_touched || _right_touched
                     || (_peak_fall_rate < -c.forward_rate && in.rate > _peak_fall_rate+1.f
                         && in.tilt < _prepare_tilt-c.forward_drop*.5f)); // reject free-arm inertia
