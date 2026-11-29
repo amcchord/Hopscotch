@@ -171,8 +171,11 @@ static constexpr float    BALANCE_ARM_TIP_SPEED         = 0.7f;    // rad/s ramp
 // CH6 high selects the experimental fast trajectory for the next CH11 stand-up.
 // Slow mode, endpoint poses, balance gains and arm-return policy stay identical.
 static constexpr uint8_t  CH_FAST_TIP_UP = 5; // physical CH6, independent of legacy arm-group mapping
-static constexpr float    BALANCE_FAST_TIP_DURATION_S = 2.6f;
-static constexpr float    BALANCE_FAST_TIP_MOTOR_RAD_S = 2.2f;
+// 2026-11-28 speed step 1: 2.6 s / 2.2 rad/s balanced cleanly over Bluetooth
+// (fast-trial1: balancing 3.25 s after request, max err 0.8 deg, tip peak
+// 60 deg/s). Quintic peak arm speed = 1.875 * 2.72 rad / duration.
+static constexpr float    BALANCE_FAST_TIP_DURATION_S = 2.2f;
+static constexpr float    BALANCE_FAST_TIP_MOTOR_RAD_S = 2.6f;
 static constexpr float    BALANCE_FAST_TIP_LEAD_RAD = 0.18f;
 static constexpr float    BALANCE_FAST_TIP_MAX_DT_S = 0.04f;
 static constexpr float    BALANCE_FAST_TIP_START_TILT_DEG = 12.0f;

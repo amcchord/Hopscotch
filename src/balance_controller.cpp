@@ -2217,7 +2217,11 @@ void BalanceController::dumpLog(Print* sink) {
             out.println("# tip_up=ch6_fast_v2 high_above:0.5 low_or_center:slow latched_at_CH11_accept:1 fast_run_pilot_flag:128");
         else
             out.println("# tip_up=ch6_fast_v1 high_above:0.5 low_or_center:slow latched_at_CH11_accept:1 fast_run_pilot_flag:128");
-        out.println("# fast_tip_trajectory=duration_s:2.6 motor_limit_rad_s:2.2 lead_rad:0.18 legacy_geometric_path:1 quintic_progress:1");
+        if (header.schema_version >= 14)
+            out.printf("# fast_tip_trajectory=duration_s:%.2f motor_limit_rad_s:%.2f lead_rad:0.18 legacy_geometric_path:1 quintic_progress:1\n",
+                       BALANCE_FAST_TIP_DURATION_S, BALANCE_FAST_TIP_MOTOR_RAD_S);
+        else
+            out.println("# fast_tip_trajectory=duration_s:2.6 motor_limit_rad_s:2.2 lead_rad:0.18 legacy_geometric_path:1 quintic_progress:1");
         out.println("# fast_tip_start=forward_tolerance_rad:0.15 abs_tilt_deg:12 arm_rate_rad_s:0.3 wheel_rate_rad_s:0.75 neutral_CH1_CH2:1");
         if (header.schema_version >= 6) {
             out.println("# fast_tip_capture=rate_dps:8 arm_rate_rad_s:0.3 wheel_rate_rad_s:0.75 confirm_ms:120 measured_arrival_required:1");

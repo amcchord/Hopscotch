@@ -138,7 +138,7 @@ int main(int argc, char** argv) {
             assert(std::fabs(tip.left()-in.left)<=BALANCE_FAST_TIP_LEAD_RAD+1e-6f);
             assert(std::fabs(tip.right()-in.right)<=BALANCE_FAST_TIP_LEAD_RAD+1e-6f);
             if(tip.ready()) {
-                assert(elapsed>=2700 && elapsed<3300);
+                assert(elapsed>=uint32_t(BALANCE_FAST_TIP_DURATION_S*1000)+100 && elapsed<uint32_t(BALANCE_FAST_TIP_DURATION_S*1000)+700);
                 max_capture_ms=std::max(max_capture_ms,elapsed); ++completed; break;
             }
             track(in,tip,dt,tau,BALANCE_FAST_TIP_MOTOR_RAD_S);
@@ -150,15 +150,16 @@ int main(int argc, char** argv) {
     // body moves again; a once-quiet pose is not permanent permission to engage.
     {
         FastTipUp delayed; auto measured=flat(); assert(delayed.begin(0,measured));
-        for(uint32_t now=20;now<=2800;now+=20) {
-            delayed.step(now,.02f,measured); track(measured,delayed,.02f,.04f,2.2f);
+        for(uint32_t now=20;now<=uint32_t(BALANCE_FAST_TIP_DURATION_S*1000)+200;now+=20) {
+            delayed.step(now,.02f,measured); track(measured,delayed,.02f,.04f,BALANCE_FAST_TIP_MOTOR_RAD_S);
         }
         assert(delayed.ready());
         measured.rate=20;
-        delayed.step(2820,.02f,measured);
+        const uint32_t end=uint32_t(BALANCE_FAST_TIP_DURATION_S*1000)+200;
+        delayed.step(end+20,.02f,measured);
         assert(!delayed.ready() && !delayed.fault());
         measured.healthy=false;
-        delayed.step(2840,.02f,measured);
+        delayed.step(end+40,.02f,measured);
         assert(delayed.fault() && !delayed.ready());
     }
 
@@ -166,10 +167,11 @@ int main(int argc, char** argv) {
     // generated targets. When motion stops, require a NEW continuous quiet dwell.
     for(int moving=0;moving<7;++moving) {
         FastTipUp tip; auto in=flat(); assert(tip.begin(0,in));
-        for(uint32_t now=20;now<=3400;now+=20) {
-            track(in,tip,.02f,.04f,2.2f);
+        const uint32_t D=uint32_t(BALANCE_FAST_TIP_DURATION_S*1000); // trajectory end
+        for(uint32_t now=20;now<=D+800;now+=20) {
+            track(in,tip,.02f,.04f,BALANCE_FAST_TIP_MOTOR_RAD_S);
             in.wheel_left = in.wheel_right = 0;
-            if(now>2500 && now<3100) {
+            if(now>D-100 && now<D+500) {
                 if(moving==0) in.rate=9;
                 if(moving==1) in.left_velocity=.31f;
                 if(moving==2) in.right_velocity=-.31f;
@@ -180,7 +182,7 @@ int main(int argc, char** argv) {
             }
             tip.step(now,.02f,in);
             assert(!tip.fault());
-            if(now<3220) assert(!tip.ready());
+            if(now<D+620) assert(!tip.ready());
         }
         assert(tip.ready());
     }
@@ -190,8 +192,8 @@ int main(int argc, char** argv) {
     for(float right : {-5.0f, 5.0f}) {
         FastTipUp tip; auto in=flat(); assert(tip.begin(0,in));
         for(uint32_t now=20;now<=4520;now+=20) {
-            track(in,tip,.02f,.04f,2.2f);
-            if(now>2400) { in.wheel_left=5; in.wheel_right=right; }
+            track(in,tip,.02f,.04f,BALANCE_FAST_TIP_MOTOR_RAD_S);
+            if(now>uint32_t(BALANCE_FAST_TIP_DURATION_S*1000)-200) { in.wheel_left=5; in.wheel_right=right; }
             tip.step(now,.02f,in);
             assert(!tip.ready());
             if(now<=4500) assert(!tip.fault());
@@ -248,7 +250,7 @@ int main(int argc, char** argv) {
             tip.step(now,.02f,in);
             if(tip.fault()) { fault_ms=now; break; }
             assert(!tip.ready());
-            track(in,tip,.02f,.04f,2.2f);
+            track(in,tip,.02f,.04f,BALANCE_FAST_TIP_MOTOR_RAD_S);
             if(frozen!=1) in.left=0;
             if(frozen!=0) in.right=0;
         }
@@ -278,7 +280,7 @@ int main(int argc, char** argv) {
     FastTipUp tip; auto in=flat(); assert(tip.begin(0,in));
     for(uint32_t now=20;now<=4520;now+=20) {
         tip.step(now,.02f,in);
-        track(in,tip,.02f,.04f,2.2f); in.tilt=50;
+        track(in,tip,.02f,.04f,BALANCE_FAST_TIP_MOTOR_RAD_S); in.tilt=50;
     }
     assert(tip.fault() && std::strcmp(tip.fault(),"fast_tip_timeout")==0 && !tip.ready());
     // A new deliberate attempt resets the latch; never automatic restart.
