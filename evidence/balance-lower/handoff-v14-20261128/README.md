@@ -1,7 +1,7 @@
 # Lowering v14: commit margin, rear acceleration setup, floor home (2026-11-28)
 
-Status: installed `8e4e46e` (app0, Bluetooth). Root-cause fix verified on two
-runs; full v14 lowering **not yet completed on hardware** (see trials).
+Status: installed `8934b1e` (app0, Bluetooth). Root-cause fix verified;
+first complete v14 lowering in trial 6.
 [Analysis](analyze.py) reproduces [summary.txt](summary.txt) from the archived
 captures in `telemetry_logs/`.
 
@@ -47,6 +47,14 @@ handoff transient, so it shows no regression only.
 | `…005842Z_ble_v14a_trial1_operator_stale` | `f09facf` | Balanced 15 s; commit and catch passed; `lower_invalid_feedback` mid-descent (operator gap; fixed later). Host then disarmed a propped robot: dropped ~55° to flat, arms 0.2 rad off the floor. |
 | (no run) | `34809be` | Tip-up refused: floor home required fresh arm feedback right after the blocking Speed setup (fixed in `8e4e46e`). |
 | `…011719Z_ble_v14c_trial3_rollaway` | `8e4e46e` | Floor home: arms moved 0.2 rad down, contact at 0.5 s, Forward within 0.04 rad of the earlier natural rest. Balanced 5.4 s, then startup roll-away (setpoint offset at its +6° clamp, wheels 19 rad/s), backward fall. The host recovery nudge then rolled the robot onto its back (fixed in `4c1d591`). |
+
+| `…012400Z_ble_v14c_trial4_rollaway` | `8e4e46e` | Started with flat tilt −5.8° (pre-crash −3.9°); capture 79.7°; roll-away out of camera view, upside down. |
+| `…013248Z_ble_v14d_trial5_prepare_spike` | `37fd407` | Floor home v2 (Forward = resting): capture 85.9°, balanced 18 s; preparation aborted on one +15.1 deg/s rate sample; host recovery lowered it from 52° to flat. |
+| `…013737Z_ble_v14e_trial6_lowered` | `8934b1e` | Floor home 0.32 s, stand-up 10.2 s, balanced 19.8 s (RMS 0.14°), commit 3.14 rad/s, peak 3.81, **`lower_complete`**. |
+
+Floor home v1 (Forward 0.05 rad above the detected push) left the lever arm
+0.02–0.03 rad short and captures 1–3° low; v2 eases each arm off to resting
+(≤0.12 Nm) and reproduced the natural reference within 0.03 rad.
 
 The roll-away matches the September `standup_rollaway` mechanism
 ([investigation](../../balance-recovery/rollaway-20260921/README.md)); the

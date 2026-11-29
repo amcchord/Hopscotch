@@ -1,27 +1,26 @@
 # Current state — November 28, 2026
 
-**Installed robot:** `8e4e46e` (app0, lowering v14, schema 14), Bluetooth-only,
-`boot_health: marked_valid`. app1 holds `34809be`. Every tip-up now finds the
-floor with both arms first. Settings, calibration and trim never rewritten.
+**Installed robot:** `8934b1e` (app0, lowering v14 + floor home v2, schema 14),
+Bluetooth-only, `boot_health: marked_valid`. app1 holds `37fd407`. Every
+tip-up first finds the floor; Forward = arm resting on it. Settings,
+calibration and trim never rewritten.
 
 **Physical status (Nov 28, carpet, Bluetooth):** actuators mapped
-([map](../FIRMWARE.md#actuator-map-physically-verified-2026-11-28)). Natural
-Forward reference: stand-up 3/3. Floor-homed v1 (`8e4e46e`): 0/2, both startup
-roll-aways (Forward 0.05 rad too high). Rear-left acceleration fixed (2/2).
-No complete v14 lowering yet. **Robot is upside down out of camera view**
-after trial 4; flat tilt read −5.8° (was −3.9°): inspect the IMU mount.
-**Do not stand up (radio included) until `codex/floor-home-release` is
-installed.** Stop testing at 23 V resting (last 24.0 V).
+([map](../FIRMWARE.md#actuator-map-physically-verified-2026-11-28)). Floor
+home v2: 2/2 stand-ups balanced; first complete v14 lowering (trial 6).
+Rear-left acceleration fixed. Floor home v1 (Forward 0.05 rad high) rolled
+away 2/2. After a crash, reboot before standing up: the tilt reading shifted
+~4° until reboot once. Stop at 23 V resting (last 23.83 V).
 [v14 evidence](../../evidence/balance-lower/handoff-v14-20261128/README.md).
 
 **Core2 bridge:** flashed from `8e1ea48` (Core2 v1.1, CH9102 on
 `/dev/cu.usbserial-5A490613411`); connects automatically at MTU 247, 15 ms.
 
 **Next action:**
-1. Retrieve and inspect the robot (arms, paddles, IMU mount); confirm flat tilt.
-2. Install `codex/floor-home-release` (Forward = arm resting on the floor), then
-   repeat stand-up + lowering with `scripts/link_standup_trial.py`.
-3. Startup roll-away margin; then fast stand-up (CH6) toward a "hop".
+1. Self-righting from upside down (Austin's request): measure the arm-lever
+   path with `scripts/link_self_right.py`, then a firmware maneuver.
+2. Repeat stand-up + lowering to build a success rate on `8934b1e`.
+3. Fast stand-up (CH6) speed/stability toward a "hop" and drive-away.
 
 **Open findings:** emergency disarm with *unpowered* motors stalls the control
 task 15–19 ms (six CAN stop frames × 2 ms bounded transmit timeout; pre-existing,
