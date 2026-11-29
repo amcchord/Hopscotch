@@ -1313,7 +1313,7 @@ static radio_status::Snapshot radioSnapshot(uint32_t now, uint16_t sequence) {
     }
     if (motorMgr.isArming()) { s.label = "ARMING"; s.phase = 2; }
     // Posture names what the robot is doing (or waiting for) better than the
-    // group states once SA is up; calibration keeps its own label.
+    // group states once SA is on; calibration keeps its own label.
     if (postureCtrl.state() != posture::State::Off && !armCtrl.isInCalMode() && !motorMgr.isArming())
         s.label = postureCtrl.label();
     if (armRefKnown) {
@@ -1438,7 +1438,7 @@ static void controlTick() {
         webUI.maintenance.service(safe, [](bool ota) {
             // Complete the interlock before granting flash access on core 0.
             rcRearmRequired = true;
-                prevCalTrigger = prevMoveTrigger = true;
+            prevCalTrigger = prevMoveTrigger = true;
             calHoldStart = 0;
             calHoldFired = false;
             if (ota) {
@@ -1600,7 +1600,7 @@ static void controlTick() {
                                       + displayImu.gyro_z * displayImu.accel_z) / an : 0.0f;
         }
 
-        // SA down disarms everything at once: hard abort first, never the soft
+        // SA off disarms everything at once: hard abort first, never the soft
         // "balance select off" return (the disarm below follows in this tick).
         if (rcUp && !simEnabled && !masterNow && balanceCtrl.isActive()) {
             balanceCtrl.hardAbort("master disarm (SA)");
@@ -1706,10 +1706,10 @@ static void controlTick() {
 
         // 4. Arm/disarm (only from RC, not sim -- sim uses serial commands)
         //    SA (CH9) is the master switch for both groups. Level-based arming:
-        //    while it is up and a group is not armed, keep requesting (handles
+        //    while it is on and a group is not armed, keep requesting (handles
         //    partial failures without re-toggle). Unconditional disarm of every
-        //    motor on its falling edge, regardless of armed state. SD (CH10) no
-        //    longer arms anything, but both must be seen down before arming.
+        //    motor when it turns off, regardless of armed state. SD (CH10) no
+        //    longer arms anything, but both must be seen off before arming.
         //    Posture may hold the drive group disarmed (self-right: wheels free).
         if (rcUp && !simEnabled) {
             if (!masterNow && !standNow) rcRearmRequired = false;
@@ -1733,7 +1733,7 @@ static void controlTick() {
                 armCtrl.holdPosition();
                 motorMgr.disarmAll();
             }
-            // LEVEL-based safety guarantee. While SA is down, any wheel still
+            // LEVEL-based safety guarantee. While SA is off, any wheel still
             // reporting motion gets stop commands re-sent (covers stop frames
             // lost during CAN bus-off).
             if (!masterNow) {

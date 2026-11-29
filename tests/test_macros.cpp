@@ -9,14 +9,16 @@ using namespace macros;
 static int failures = 0;
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
 
-// EdgeTX mixer model for CH3 (docs/RADIO_CONTROLS.md): integer weights and
-// offsets in percent of 1024, channel clipped to +/-100 %, CRSF = 992 + out*0.8.
+// EdgeTX mixer model for CH3 (scripts/radio_model_controls.py): integer
+// weights and offsets in percent of 1024, channel clipped to +/-100 %,
+// CRSF = 992 + out*0.8.
 static uint16_t radio(uint8_t pressed_mask, int error_counts = 0) {
-    long out = -90 * 1024 / 100;
+    long out = 0;
     for (int k = 1; k <= 6; ++k) {
         const int w = 1 << k;                      // 2,4,...,64 %
+        const int offset = k == 1 ? w - 90 : w;    // SW1 carries the -90 % idle level
         const long src = (pressed_mask >> (k - 1)) & 1 ? 1024 : -1024;
-        out += src * w / 100 + w * 1024 / 100;
+        out += src * w / 100 + offset * 1024 / 100;
     }
     if (out > 1024) out = 1024;
     if (out < -1024) out = -1024;

@@ -91,33 +91,39 @@ A serial CLI at 115200 baud provides debug output every 2 seconds (loop timing, 
 
 ## Transmitter Setup
 
-The firmware uses the following default functions. GX12 sources are from the
-[September 19 radio audit](RADIO_TELEMETRY.md); later radio adjustments and
-persisted robot mappings must be checked before a physical test.
+Posture firmware (2026-11-28, [design](RADIO_CONTROLS.md)): SA is the master
+arm, SD the stand/lay intent the robot carries out itself (hop, quick
+laydown, self-right, bounded retries), and the GX12's six buttons are macros.
+The GX12 model on the radio carries this mapping
+(`scripts/radio_model_controls.py`).
 
 | Function | Channel | GX12 Control |
 |----------|---------|-------------|
-| Steering | CH1 | Right stick X |
-| Throttle | CH2 | Right stick Y |
-| Arm Speed | CH5 | SE |
+| Steering (ground and standing drive) | CH1 | Right stick X |
+| Throttle (ground and standing drive) | CH2 | Right stick Y |
+| Macro buttons 1–6: JUMP, FLIP, TWIRL, WAVE, WIGGLE, PUSH-UPS | CH3 | SW1–SW6 (momentary), one encoded level each |
 | Arm Nudge | CH4 | Input Rud |
-| Stand-up / laydown speed | CH6 | SB; HIGH = fast, center/LOW = normal; latched per CH11 maneuver |
-| Balance Select | CH7 | SC |
-| Arms Arm/Disarm | CH9 | SA |
-| Drive Arm/Disarm | CH10 | SD |
-| Execute / stand-up / supported lowering / calibration trigger | CH11 | SG |
+| Arm Speed | CH5 | SE |
+| Unused by posture (was stand-up/laydown speed) | CH6 | SB |
+| Unused by posture (was balance select) | CH7 | SC |
+| **Master arm**: on = drive + arms armed, off = every motor off at once | CH9 | SA |
+| **Stand / lay**: on = stand up (and recover), off = lie flat (quick laydown) | CH10 | SD |
+| Arm calibration (3 s hold with SA off); arm Jump position when flat | CH11 | SG |
 | Arm-position cycle / balance event marker | CH12 | SH |
-| Left Arm setting | CH13 | P1; unused by sequential arm controller |
-| Right Arm setting | CH14 | P2; unused by sequential arm controller |
+| Left / right arm setting (unused) | CH13–14 | P1, P2 |
 
-Ground-drive and several trigger mappings are stored in robot settings;
-standing-drive CH1/CH2 and arm-speed/nudge CH5/CH4 are fixed in firmware. Web
+The persisted channel map keeps its slot names (`arm_disarm_arms` = CH9 is
+read as the master switch, `arm_disarm_drive` = CH10 as the stand switch);
+standing-drive CH1/CH2, arm speed/nudge CH5/CH4 and the macro channel CH3 are
+fixed in firmware. SA and SD must both be seen off before arming. Web
 configuration is disabled; use the USB console for supported configuration and
 diagnostics. Signal loss is detected if no valid CRSF frame arrives within 500 ms.
 
-The [CH6 fast tip-up](archive/2026-09/FAST_TIP_UP_2026-09.md) targets roughly
-three seconds for lift/capture, with the usual CH11 trigger and unchanged slow
-mode. Its v2 support-release correction completed an operator-confirmed successful stand-up; substantial catch/recoil travel remains for later tuning.
+Robots before posture used CH9/CH10 to arm the arm/drive groups separately,
+CH7 to select balance, a CH11 tap to stand up or lower, and CH6 HIGH for the
+[fast tip-up](archive/2026-09/FAST_TIP_UP_2026-09.md) / quick laydown; the
+radio changes keep working with that firmware (same SA/SD channels, CH3
+unused there).
 
 ## Building and Updating over Wi-Fi
 

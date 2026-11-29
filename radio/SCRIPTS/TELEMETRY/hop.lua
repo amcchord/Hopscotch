@@ -395,7 +395,7 @@ end
 -- Which macros can start now (firmware decides; this mirrors its rules).
 local function usable(p, i)
   if not p then return false end
-  if p.posture == 2 and not has(p.flags,1) then return true end      -- ready, SD down
+  if p.posture == 2 and not has(p.flags,1) then return true end      -- ready, SD off
   if p.posture == 4 then return i == 3 or i == 5 end                 -- balancing
   if p.posture == 11 then return i == 2 end                          -- on its back
   return false

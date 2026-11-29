@@ -12,11 +12,12 @@
 namespace macros {
 
 // ---------------------------------------------------------------------------
-// CH3 encoding. EdgeTX mixer on CH3: MAX x -90 %, plus for each button k
-// (1..6) source SWk with weight w = 2^k % and offset w, which adds 0 while
-// released and 2w = 4 * 2^(k-1) % while pressed. Single presses therefore sit
-// at -86, -82, -74, -58, -26 and +38 %; every combination is a distinct
-// multiple-button mask (or clips at +100 %, which never decodes).
+// CH3 encoding. EdgeTX mixer on CH3, one line per button k (1..6): source
+// SWk, weight w = 2^k %, offset w (SW1's offset also carries the -90 % idle
+// level: -88 %). Released lines sum to -90 %; button k adds 2w = 4 * 2^(k-1) %.
+// Single presses sit at -86, -82, -74, -58, -26 and +38 %; every combination is
+// a distinct multiple-button mask (or clips at +100 %, which never decodes).
+// scripts/radio_model_controls.py writes this mix into the model.
 // ---------------------------------------------------------------------------
 constexpr float IDLE_PCT = -90.0f;
 constexpr float STEP_PCT = 4.0f;

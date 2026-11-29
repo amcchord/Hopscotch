@@ -184,7 +184,7 @@ static void armingWithSdUpNeedsCycle() {
     CHECK(r.pc.state() == State::Flat);
     r.in.stand = true;
     CHECK(r.until(State::Balancing, 300) && r.hop_requests == 1);
-    // Link/radio source change while SD is up: cycle again before the next stand.
+    // Link/radio source change while SD is on: cycle again before the next stand.
     r.in.reset_edges = true; r.step();
     r.in.master = false; r.step();
     r.in.master = true;
@@ -211,7 +211,7 @@ static void fallsRetryThenGiveUp() {
     CHECK(r.until(State::GaveUp, 600));
     CHECK(r.pc.reason() == Reason::AttemptsExhausted && r.hop_requests == 3);
     r.run(200);
-    CHECK(r.pc.state() == State::GaveUp && r.hop_requests == 3);   // hands off while SD stays up
+    CHECK(r.pc.state() == State::GaveUp && r.hop_requests == 3);   // hands off while SD stays on
     r.in.stand = false; r.run(2);
     CHECK(r.pc.state() == State::Flat && r.pc.standAttempts() == 0);
     r.in.stand = true;
@@ -270,7 +270,7 @@ static void proppedAfterLoweringFaultLowersOnArms() {
     CHECK(r.until(State::Settling, 1500));
     CHECK(std::fabs(r.in.arm_left - r.fwd_l) < 0.01f && std::fabs(r.in.tilt) < 2);
     CHECK(r.until(State::Flat, 300));
-    CHECK(r.hop_requests == 1);                            // SD down: no new stand
+    CHECK(r.hop_requests == 1);                            // SD off: no new stand
 }
 
 static void manualProppingIsLeftAlone() {
@@ -328,7 +328,7 @@ static void rcLossDropsSequences() {
     CHECK(r.out.arms_own);
     r.in.rc_ok = false; r.step();
     CHECK(r.pc.state() == State::Blocked && r.pc.reason() == Reason::RcLost);
-    CHECK(r.out.arms_release && !r.out.arms_own && !r.out.balance_enable);
+    CHECK(r.out.arms_release && !r.out.arms_own && r.out.balance_enable);   // failsafe aborts balance
     r.in.rc_ok = true; r.run(5);
     CHECK(r.pc.state() == State::Blocked && r.pc.reason() == Reason::CycleSd && !r.out.arms_own);
 }
@@ -356,7 +356,7 @@ static void flatMacros() {
     CHECK(r.until(State::Settling, 400));
     CHECK(r.pc.lastMacro() == Id::Jump && r.pc.lastResult() == macros::Result::Done);
     CHECK(r.until(State::Flat, 200));
-    // SD up during a flat macro: the macro stops (arms home), then the robot stands.
+    // SD on during a flat macro: the macro stops (arms home), then the robot stands.
     r.run(40);
     r.press(6);                                            // PUSH-UPS
     CHECK(r.pc.state() == State::Macro);
@@ -395,7 +395,7 @@ static void flipOverAndBack() {
     CHECK(std::fabs(r.in.tilt) < 5);
     CHECK(r.until(State::Flat, 400));
     CHECK(r.hop_requests == 0);
-    // On its back with SD down: FLIP self-rights only.
+    // On its back with SD off: FLIP self-rights only.
     r.in.tilt = -165.0f; r.run(60);
     CHECK(r.pc.state() == State::OnBack);
     r.press(2);

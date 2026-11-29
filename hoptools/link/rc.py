@@ -523,7 +523,7 @@ class VirtualTransmitter:
         """Presses one GX12 macro button (posture firmware); optionally waits for it to finish.
 
         Names: jump, flip, twirl, wave, wiggle, push_ups (src/macros.h). The
-        robot checks the preconditions (flat with SD down, or balancing) and
+        robot checks the preconditions (flat with SD off, or balancing) and
         refuses otherwise: raises ControlDenied if it never starts.
         """
         self.require_control()

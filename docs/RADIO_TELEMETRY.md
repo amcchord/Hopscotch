@@ -1,5 +1,11 @@
 # GX12 and Hopscotch telemetry — September 19, 2026
 
+> **Update 2026-11-28:** the [posture controls](RADIO_CONTROLS.md) change the
+> radio model (SA master arm, SD stand/lay, buttons SW1–SW6 on CH3), add a
+> 12-byte pose/posture block to the status frame (below) and install
+> `hop.lua` v4.0 with a drawn robot and a controls page. The September audit
+> and mapping below are historical; [radio README](../radio/README.md) is current.
+
 The recommended relationship is: **the radio requests an action; the robot owns
 its execution and reports the result.** Keep steering, throttle, disarm, and the
 existing triggers working independently of Lua. Use the screen to make actual
@@ -223,10 +229,21 @@ payload, including destination and origin. CRSF adds sync, length, type, and CRC
 | 26–29 | Balance inner fault bits, capability bits |
 | 30–31 | Calibration step, progress percent (255 unknown) |
 | 32–47 | ASCII motion/status label, up to 16 bytes |
+| 48–49 | Left arm angle from Forward, decidegrees, + = paddle up; -32768 unknown |
+| 50–51 | Right arm angle, same convention (mirrored motor sign removed) |
+| 52 | Posture state (`src/posture.h`: 0 off … 13 gave up) |
+| 53 | Active macro (`src/macros.h`: 0 none, 1 jump … 6 push-ups) |
+| 54 | Posture flags: SD on, SA on, SD cycle needed, drive released, macro channel seen, Forward known, arms owned |
+| 55 | Stand attempts: low nibble used, high nibble limit |
+| 56–57 | Body tilt rate, decidegrees/s; -32768 unknown |
+| 58 | Last macro: high nibble ID, low nibble result (1 done … 9 SD) |
+| 59 | Posture reason (battery, motor fault, IMU, tries, lever, pose, sticks, refused, RC, cycle SD, help, lowering, rearm) |
 
 Flags bits 0–11: drive armed, arms armed, drive arming, arms arming, robot RC
 linked, arms moving, rearm required, saving log, IMU fresh, simulation/test,
-voltage fresh, current fresh. Capabilities 0–2: status, run detail, motion IDs.
+voltage fresh, current fresh. Capabilities 0–3: status, run detail, motion IDs,
+pose/posture block (bytes 48–59; the status frame is 60 bytes, older robots
+send 48 and receivers require only those).
 Modes: 0 idle/disarmed, 1 ground, 2 balance, 3 calibration. Phases: 0 idle/hold,
 1 arm movement, 2 arming, 3 tipping up, 4 balancing, 5 returning arms,
 6 calibration in mode 3 or supported lowering in mode 2. Motion IDs: 0 none, 1 forward, 2 center, 3 backward, 4 jump,
@@ -235,8 +252,9 @@ Modes: 0 idle/disarmed, 1 ground, 2 balance, 3 calibration. Phases: 0 idle/hold,
 Kind 2 uses the same eight-byte prefix, then a four-byte run-end uptime and
 48-byte ASCII reason. It reports the current boot's last logged run end, not a
 complete fault history. It does not extend status freshness. Standard telemetry
-continues at 5 Hz; one custom packet is attempted each 200 ms: four 52-byte status
-frames and one 64-byte detail frame per second (272 added serial bytes/second).
+continues at 5 Hz; one custom packet is attempted each 200 ms: four status frames
+(64 bytes with the pose block, 52 before) and one 64-byte detail frame per second
+(320 added serial bytes/second).
 Radio airtime capacity must be measured separately. Fixed buffers and a UART
 space check keep transmission from waiting on a full FIFO; whole frames drop
 instead of delaying control. Existing control loops and mappings are unchanged.

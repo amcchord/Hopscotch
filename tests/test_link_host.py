@@ -686,7 +686,7 @@ class PostureControlTests(EmulatorCase):
             status = tx.arm(drive=False, arms=True)                    # master arms both anyway
             self.assertTrue(status.has(P.StatusFlag.DRIVE_ARMED) and status.has(P.StatusFlag.ARM_ARMED))
             self.assertTrue(wait_until(lambda: self.link.status().posture_name == "ready", 1.0))
-            tx.set(master_arm=False)                                   # SA down: everything off at once
+            tx.set(master_arm=False)                                   # SA off: everything off at once
             status = self.assertDisarmed(self.link)
             self.assertEqual(status.posture_name, "off")
 
@@ -733,7 +733,7 @@ class PostureControlTests(EmulatorCase):
             status = link.status()
             self.assertLess(abs(status.tilt), 5.0)
             self.assertEqual(status.posture_name, "ready")
-            self.assertEqual(status.balance_state, 0)                  # no stand-up with SD down
+            self.assertEqual(status.balance_state, 0)                  # no stand-up with SD off
             tx.disarm()
 
     def test_05_on_its_back_with_sd_up_self_rights_then_stands(self):

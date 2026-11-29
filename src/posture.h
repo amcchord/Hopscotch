@@ -10,7 +10,9 @@
 //   flat      -> hop (fast stand-up, floor home first) -> balance
 //   on back   -> self-right with the arm lever, then hop
 //   propped   -> lower on the arms to flat, then hop
-//   SD down   -> quick laydown (v15); bounded retries, cool-down, give up.
+//   SD off    -> quick laydown (v15); bounded retries, cool-down, give up.
+// Switch words: SA/SD "on" = active (switch toward the operator), "off" =
+// the startup-warning position.
 #include <cmath>
 #include <cstdint>
 #include "macros.h"
@@ -206,8 +208,8 @@ private:
 
 // ---- States (stable IDs for telemetry; append only) -------------------------
 enum class State : uint8_t {
-    Off = 0,            // SA down (or not yet armed): nothing moves
-    Arming = 1,         // SA up, motors arming
+    Off = 0,            // SA off (or not yet armed): nothing moves
+    Arming = 1,         // SA on, motors arming
     Flat = 2,           // ready / manual: ground drive, arm nudge, flat macros (label READY)
     StandingUp = 3,     // hop requested / tipping up
     Balancing = 4,      // balancing; standing drive, standing macros
@@ -217,7 +219,7 @@ enum class State : uint8_t {
     LoweringOnArms = 8, // propped on its arms: arms back to Forward
     Flipping = 9,       // FLIP macro first half: lever onto its back
     Macro = 10,         // a step-program macro runs
-    OnBack = 11,        // idle on its back (SD down): FLIP or SD up self-rights
+    OnBack = 11,        // idle on its back (SD off): FLIP, or SD on, self-rights
     Blocked = 12,       // waiting for a condition (battery, sticks, motors, SD cycle)
     GaveUp = 13,        // retries exhausted or a lever fault: hands off until SD cycles
 };
@@ -260,7 +262,7 @@ inline const char* reasonName(Reason r) {
     case Reason::CycleSd: return "CYCLE SD";
     case Reason::NeedsHelp: return "NEEDS HELP";
     case Reason::LowerFault: return "LOWER FAULT";
-    case Reason::Rearm: return "SA+SD DOWN";
+    case Reason::Rearm: return "SA+SD OFF";
     default: return "";
     }
 }
@@ -320,13 +322,15 @@ public:
 
         if (!in.master) {
             stopSequences();
-            _need_cycle = in.stand;        // arming with SD already up never stands
+            _need_cycle = in.stand;        // arming with SD already on never stands
             _stand_attempts = _right_attempts = 0;
             _reason = in.rearm_required ? Reason::Rearm : Reason::None;
             set(State::Off);
             return finish(out);
         }
-        out.balance_enable = in.rc_ok;
+        // While SA is on, balance stays selected; RC loss is the firmware
+        // failsafe's job (hard abort), exactly as with the old CH7 switch.
+        out.balance_enable = true;
         if (!in.rc_ok) {
             // The firmware failsafe already aborted balance and holds the motors.
             // Drop every sequence; after the link returns SD must be cycled.
@@ -378,7 +382,7 @@ public:
             if (!in.stand) { set(State::LayingDown); out.balance_request = true; _last_request = in.now_ms; }
             break;
         case State::LayingDown:
-            if (balancing && in.stand) { set(State::Balancing); break; }   // SD back up before the lowering committed
+            if (balancing && in.stand) { set(State::Balancing); break; }   // SD back on before the lowering committed
             if (in.balance == 0) {
                 if (classify(in.tilt) == Pose::Flat) idle(out); else settle();
             } else if (balancing && uint32_t(in.now_ms - _last_request) >= LAY_RETRY_MS) {
@@ -602,7 +606,7 @@ private:
             return;
         }
         if (ctx == macros::CTX_FLAT && _state == State::Balancing) _detail = "flat only";
-        else if (_state == State::Flat && in.stand) _detail = "SD is up";
+        else if (_state == State::Flat && in.stand) _detail = "SD is on";
     }
 
     void startMacro(macros::Id id, uint8_t ctx, Output& out) {
