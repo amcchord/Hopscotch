@@ -4,6 +4,25 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-28 — On its back with the arms, and self-righted
+
+Authorized by Austin ("use the arms to gently put the robot on its back").
+Branch `codex/arm-lever`, `2c99b0b` installed (app1, `marked_valid`).
+[Evidence](../../evidence/recovery/self-right-20261128/README.md).
+
+- `link_self_right.py --to-back`: the arms lifted the nose to vertical, then
+  the body fell backward 95 → 172° (391 °/s); not gentle (mirrored arms leave
+  no support behind). Self-right from its back: controlled lift to vertical,
+  ~6 s standing on its rear end, then a forward drop onto its wheels (337 °/s);
+  upright and settled.
+- Fixed the tilt filter's ±180° wrap (`complementaryTilt`): on its back the
+  estimate had swept through 0 with zero rate. Identical in the balance range.
+
+Verification: native wrap tests, `check_project.sh` passed. Production: one
+BLE install, two lever maneuvers. Battery 23.40 V. Next: hand the self-right
+over to balance at vertical (stand, then drive or lower), and the same for a
+gentle to-back path.
+
 ## 2026-11-28 — Stand-up speed, tip-up abort lowering, self-right tool
 
 Austin asked for stand-up speed toward a "hop", and for recovery after he

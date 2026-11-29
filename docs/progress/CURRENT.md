@@ -1,9 +1,9 @@
 # Current state — November 28, 2026
 
-**Installed robot:** `78b5d5a` (app0, lowering v14, floor home v2, fast tip
-2.2 s / 2.6 rad/s, schema 14), Bluetooth-only, `boot_health: marked_valid`.
-app1 holds `709884f`. Tip-up faults with the body propped lower it on the arms.
-Settings, calibration and trim never rewritten.
+**Installed robot:** `2c99b0b` (app1, lowering v14, floor home v2, fast tip
+2.2 s, wrap-safe tilt filter, schema 14), Bluetooth-only, `marked_valid`.
+app0 holds `78b5d5a`. Tip-up faults with the body propped lower it on the
+arms. Settings, calibration and trim never rewritten.
 
 **Physical status (Nov 28, carpet, Bluetooth):** actuators mapped
 ([map](../FIRMWARE.md#actuator-map-physically-verified-2026-11-28)). Floor
@@ -11,18 +11,19 @@ home v2: normal stand-up 2/2, fast 2/3 (one operator-freshness abort, since
 debounced); first complete v14 lowerings. Fast tip 2.2 s balances 3.3 s after
 the request but lands harder than 2.6 s
 ([speed](../../evidence/fast-tip-up/speed-20261128/README.md)). After a crash,
-reboot before standing up (tilt reading shifted ~4° once). Stop at 23 V
-resting (last 23.65 V).
+reboot before standing up (tilt reading shifted ~4° once). Self-right from
+its back works (arm lever, hard final drop onto the wheels). Stop at 23 V
+resting (last 23.40 V).
 
 **Core2 bridge:** flashed from `8e1ea48` (Core2 v1.1, CH9102 on
 `/dev/cu.usbserial-5A490613411`); connects automatically at MTU 247, 15 ms.
 
 **Next action:**
-1. Self-right: place the robot on its back and try `scripts/link_self_right.py`
-   (camera on, slow lever); then make it a firmware maneuver.
-2. Stand-up speed: repeat 2.2 s for a success rate; then design a dynamic
-   ("hop") stand-up that hands over to balance mid-rotation.
-3. Standing drive at ~10 % stick from a fast stand-up.
+1. Charge the battery (23.40 V; stop at 23 V).
+2. Self-right into balance: engage balancing while the lever holds the body
+   near vertical, instead of dropping onto the wheels
+   ([evidence](../../evidence/recovery/self-right-20261128/README.md)).
+3. Stand-up speed toward a "hop": repeat 2.2 s; dynamic hand-over to balance.
 
 **Open findings:** emergency disarm with *unpowered* motors stalls the control
 task 15–19 ms (six CAN stop frames × 2 ms bounded transmit timeout; pre-existing,
