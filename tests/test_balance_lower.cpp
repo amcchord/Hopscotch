@@ -427,6 +427,21 @@ int main() {
       Rig r; r.commit(); r.in.wheel_left=-7.51f; r.tick(false);
       assert(r.lower.phase()==LowerPhase::Fault);
       assert(std::strcmp(r.lower.reason(),"lower_motion_limit")==0); }
+    { // v14 operator freshness: a Bluetooth pilot gap (2026-11-28 trial,
+      // mid-descent) no longer ends the maneuver unless it reaches 200 ms.
+      Rig r; r.in.operator_ok=false; assert(!r.lower.request(r.now,r.in,1.768f,-1.767f));
+      r.in.operator_ok=true; r.catchFall();
+      r.in.operator_ok=false;
+      for(int i=0;i<9;++i) { r.tick(); assert(r.lower.phase()==LowerPhase::Descending); }
+      r.in.operator_ok=true; r.tick(); assert(r.lower.phase()==LowerPhase::Descending);
+      r.in.operator_ok=false;
+      for(int i=0;i<9;++i) { r.tick(); assert(r.lower.active()); }  // timer restarted
+      r.tick(); assert(r.lower.phase()==LowerPhase::Fault && r.lower.wheelCommand()==0);
+      assert(std::strcmp(r.lower.reason(),"lower_operator_stale")==0); }
+    { // Hardware health is still an immediate fault, with its own reason.
+      Rig r; r.commit(); r.in.healthy=false; r.tick(false);
+      assert(r.lower.phase()==LowerPhase::Fault);
+      assert(std::strcmp(r.lower.reason(),"lower_invalid_feedback")==0); }
     { Rig r; r.prepare(); r.in.wheel_left=-6.2f; r.tick();
       assert(r.lower.phase()==LowerPhase::Fault && !r.lower.committed());
       assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0); }
@@ -494,5 +509,5 @@ int main() {
     for(float bad:{nan,6.1f,-6.1f,std::numeric_limits<float>::infinity()}) {
       auto out=lowerWheelCommand(bad,0); assert(out.fault && out.value==0);
     }
-    std::cout << "Lowering checks passed: prepare, v14 handoff settle, deliberate forward departure, measured catch, independent arm hold, missed/false catch, faults, deadlines/rollover, landing and fast sender gate\n";
+    std::cout << "Lowering checks passed: prepare, v14 handoff settle and operator debounce, deliberate forward departure, measured catch, independent arm hold, missed/false catch, faults, deadlines/rollover, landing and fast sender gate\n";
 }

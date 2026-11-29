@@ -23,7 +23,8 @@ struct LowerInput {
     float arm_left = 0, arm_right = 0;
     float velocity_left = 0, velocity_right = 0;
     float torque_left = 0, torque_right = 0;
-    bool healthy = false;
+    bool healthy = false;      // armed, fresh IMU and motor feedback, no motor fault
+    bool operator_ok = true;   // fresh pilot frame with both arm switches HIGH
 };
 
 struct LowerConfig {
@@ -52,6 +53,11 @@ struct LowerConfig {
     // overspeed aborts; afterwards abort_wheel applies immediately again.
     float handoff_wheel_abs = 7.5f;
     uint32_t handoff_settle_ms = 200, handoff_overspeed_ms = 60;
+    // v14: Bluetooth link frames exceed the 100 ms pilot freshness in ~0.2 %
+    // of samples (max 143 ms seen); one such tick ended a 2026-11-28 descent.
+    // Hardware health stays immediate; operator input may lapse this long,
+    // inside the 300 ms link-loss failsafe that hard-aborts balance anyway.
+    uint32_t operator_stale_ms = 200;
     float flat_angle = 5, flat_rate = 5;
     uint32_t calm_ms = 500, contact_ms = 80, flat_ms = 600;
     uint32_t stop_timeout_ms = 14000, prepare_timeout_ms = 2000;
@@ -96,7 +102,7 @@ public:
     void reset() { *this = BalanceLower{}; }
 
     bool request(uint32_t now, const LowerInput& in, float center_left, float center_right, bool fast = false) {
-        if (active() || !valid(in) || !in.healthy
+        if (active() || !valid(in) || !in.healthy || !in.operator_ok
             || !std::isfinite(center_left) || !std::isfinite(center_right)
             || center_left * center_right >= 0
             || std::fabs(center_left) < 1 || std::fabs(center_left) > 2.5f
@@ -116,6 +122,8 @@ public:
         if (!valid(in) || !in.healthy || !std::isfinite(dt) || dt <= 0 || dt > .1f) {
             fail("lower_invalid_feedback"); return;
         }
+        _operator_stale_ms = in.operator_ok ? 0 : _operator_stale_ms+dt*1000;
+        if (_operator_stale_ms+.01f >= c.operator_stale_ms) { fail("lower_operator_stale"); return; }
         const float wheel_peak = std::max(std::fabs(in.wheel_left), std::fabs(in.wheel_right));
         _wheel_over_ms = _committed && wheel_peak > c.abort_wheel ? _wheel_over_ms+dt*1000 : 0;
         const bool handoff_settling = _committed && now-_committed_ms <= c.handoff_settle_ms;
@@ -369,7 +377,7 @@ private:
     float _return_blend = 0;
     bool _committed = false, _supported = false, _left_touched = false, _right_touched = false, _catch_started = false;
     float _left = 0, _right = 0, _sign_left = 0, _sign_right = 0, _wheel_command = 0;
-    float _wheel_opposite_ms = 0, _wheel_over_ms = 0;
+    float _wheel_opposite_ms = 0, _wheel_over_ms = 0, _operator_stale_ms = 0;
     float _confirm_ms = 0, _progress_tilt = 0, _support_lost_ms = 0;
     float _prepare_tilt = 0, _launch_tilt = 0, _peak_fall_rate = 0;
     float _touch_left = 0, _touch_right = 0, _impact_min_tilt = 0;

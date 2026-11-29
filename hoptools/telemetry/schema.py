@@ -102,7 +102,7 @@ DIAG_BITS: Dict[int, str] = {
 PILOT_FLAG_BITS: Dict[int, str] = {
     1: "ready", 2: "moving_or_braking", 4: "turning", 8: "fresh_rc_input",
     16: "drive_active_or_handoff", 32: "fast_braking", 64: "lowering_active",
-    128: "fast_tip_run", 4096: "fast_lowering",
+    128: "fast_tip_run", 4096: "fast_lowering", 8192: "arm_floor_homing",
 }
 LOWER_PHASE_SHIFT = 8
 LOWER_PHASE_MASK = 15

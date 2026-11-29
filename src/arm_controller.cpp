@@ -93,6 +93,19 @@ void ArmController::setForwardReference() {
                   _forward_left, _forward_right);
 }
 
+void ArmController::setForwardReference(float left, float right) {
+    if (!std::isfinite(left) || !std::isfinite(right)) return;
+    _forward_left = left;
+    _forward_right = right;
+    _target_left = left;
+    _target_right = right;
+    _moving = false;
+    _current_position = ArmPosition::Forward;
+    _cycle_direction_forward = true;
+    _initialized = false;
+    Serial.printf("[Arm] Forward reference from floor: left=%.3f right=%.3f\n", left, right);
+}
+
 // ---------------------------------------------------------------------------
 // Calibration mode entry/exit
 // ---------------------------------------------------------------------------
