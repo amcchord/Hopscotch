@@ -37,6 +37,11 @@ clang++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/test_balance_lower.cpp -o o
 output/test_balance_lower
 clang++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/test_balance_floor_home.cpp -o output/test_balance_floor_home
 output/test_balance_floor_home
+# GX12 control scheme: posture state machine (SA/SD) and macro buttons/sequences.
+clang++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/test_macros.cpp -o output/test_macros
+output/test_macros
+clang++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/test_posture.cpp -o output/test_posture
+output/test_posture
 clang++ -std=c++17 -Wall -Wextra -Werror -pthread -Isrc tests/test_network_safety.cpp -o output/test_network_safety
 output/test_network_safety
 clang++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/test_ota_progress.cpp -o output/test_ota_progress

@@ -52,11 +52,20 @@ def arm_positions(st: P.Status) -> tuple[float, float]:
 
 
 def stand_up(link: RobotLink, tx: VirtualTransmitter, fast: bool, timeout: float) -> P.Status:
-    """Like tx.stand_up(), but reports a refused start (never left idle) within 3 s."""
+    """Like tx.stand_up(), but reports a refused start (never left idle) within 3 s.
+
+    Posture firmware (SD intent) always hops; a failed attempt lowers SD so the
+    robot does not retry on its own during a scored trial.
+    """
     tx.require_control()
-    tx.set(balance_select=True, fast_select=fast)
-    tx.wait_frames(3)
-    tx.pulse("execute")
+    if tx.posture:
+        tx.set(stand=False)
+        tx.wait_frames(3)
+        tx.set(stand=True)
+    else:
+        tx.set(balance_select=True, fast_select=fast)
+        tx.wait_frames(3)
+        tx.pulse("execute")
     t0, seen = time.monotonic(), False
     while True:
         tx.require_control()
@@ -64,9 +73,12 @@ def stand_up(link: RobotLink, tx: VirtualTransmitter, fast: bool, timeout: float
         if st.balance_state or st.has(F.BALANCE_ACTIVE):
             seen = True
         elif seen:
+            tx.set(stand=False)
             raise LinkError(f"stand-up ended: {st.end_reason or 'unknown reason'}")
         elif time.monotonic() - t0 > 3.0:
-            raise LinkError("tip-up refused: robot never left idle (check flat/still, feedback)")
+            tx.set(stand=False)
+            raise LinkError("tip-up refused: robot never left idle (check flat/still, feedback"
+                            + (f", posture {st.posture_name})" if tx.posture else ")"))
         if st.balance_state == 2:
             return st
         if time.monotonic() - t0 > timeout:

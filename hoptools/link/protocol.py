@@ -105,6 +105,7 @@ class Capability(enum.IntFlag):
     OTA = 16
     WIFI = 32
     BOOT_HEALTH = 64
+    POSTURE = 128   # GX12 scheme: CH9 master arm, CH10 stand/lay intent, CH3 macro buttons
 
 
 class StatusFlag(enum.IntFlag):
@@ -161,6 +162,10 @@ CHANNEL_SLOTS = (
 )
 BALANCE_STATES = ("idle", "tipping_up", "balancing", "returning_arms", "lowering")
 BOOT_HEALTH = ("unknown", "valid", "pending_verify", "marked_valid", "rolling_back", "rollback_failed")
+# src/posture.h State and src/macros.h Id (stable IDs; Status.posture = state | macro << 5).
+POSTURE_STATES = ("off", "arming", "ready", "standing_up", "balancing", "laying_down", "settling",
+                  "self_righting", "lowering_on_arms", "flipping", "macro", "on_back", "blocked", "gave_up")
+MACROS = ("none", "jump", "flip", "twirl", "wave", "wiggle", "push_ups")
 
 
 # ---------------------------------------------------------------------------
@@ -338,8 +343,9 @@ class Status(Message):
     state_name: str = ""
     end_reason: str = ""
     boot_health: int = 0   # BOOT_HEALTH index; 0 from robots that predate the field
+    posture: int = 0       # posture state | macro << 5; 0 ("off") from robots without CAP_POSTURE
     TYPE = Type.STATUS
-    FORMAT = "IIHBBbBHfffffHHIII" + MOTOR_FORMAT * 6 + "16H12s24sB"
+    FORMAT = "IIHBBbBHfffffHHIII" + MOTOR_FORMAT * 6 + "16H12s24sBB"
     STRINGS = {"state_name": 12, "end_reason": 24}
     _COUNTS = {"motors": 6 * 8, "channels": 16}
     _MOTOR_KEYS = ("id", "flags", "error", "age_ms", "temp_c10", "pos", "vel", "torque")
@@ -369,12 +375,28 @@ class Status(Message):
     def has(self, flag: StatusFlag) -> bool:
         return bool(self.flags & flag)
 
+    @property
+    def posture_state(self) -> int:
+        return self.posture & 0x1F
+
+    @property
+    def posture_name(self) -> str:
+        i = self.posture_state
+        return POSTURE_STATES[i] if i < len(POSTURE_STATES) else str(i)
+
+    @property
+    def macro_name(self) -> str:
+        i = self.posture >> 5
+        return MACROS[i] if i < len(MACROS) else str(i)
+
     def to_dict(self) -> dict:
         d = {f.name: getattr(self, f.name) for f in fields(self)}
         d["flag_names"] = [f.name.lower() for f in StatusFlag if self.flags & f]
         d["rc_source_name"] = RcSource(self.rc_source).name.lower() if self.rc_source in (0, 1) else str(self.rc_source)
         d["balance_state_name"] = BALANCE_STATES[self.balance_state] if self.balance_state < len(BALANCE_STATES) else str(self.balance_state)
         d["boot_health_name"] = BOOT_HEALTH[self.boot_health] if self.boot_health < len(BOOT_HEALTH) else str(self.boot_health)
+        d["posture_name"] = self.posture_name
+        d["macro_name"] = self.macro_name
         for role, m in zip(MOTOR_ROLES, d["motors"]):
             m["role"] = role
         return d
@@ -495,7 +517,7 @@ EMPTY_REQUESTS = {Type.STATUS_REQ, Type.RC_TAKE, Type.RC_RELEASE, Type.DISARM, T
                   Type.LOG_INFO_REQ, Type.LOG_RELEASE, Type.OTA_END, Type.OTA_ABORT}
 
 EXPECTED_SIZES = {
-    "Hello": 20, "HelloRsp": 104, "Result": 43, "Status": 241, "RunEvent": 60, "RcFrame": 34,
+    "Hello": 20, "HelloRsp": 104, "Result": 43, "Status": 242, "RunEvent": 60, "RcFrame": 34,
     "RcState": 12, "LogInfo": 32, "LogDone": 13, "OtaBegin": 36, "OtaAck": 8, "OtaResult": 32,
 }
 assert MOTOR_SIZE == 20

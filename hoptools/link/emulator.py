@@ -16,7 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = [ROOT / "tests" / "link_emulator.cpp", ROOT / "src" / "link_session.cpp"]
 DEPENDS = SOURCES + [ROOT / "src" / name for name in ("link_session.h", "rc_source.h", "link_status.h",
-                                                       "balance_telemetry.h", "network_snapshot.h")] + [
+                                                       "balance_telemetry.h", "network_snapshot.h",
+                                                       "posture.h", "macros.h")] + [
     ROOT / "lib" / "hoplink" / "src" / "hoplink.h", ROOT / "lib" / "hoplink" / "src" / "hoplink_sha256.h"]
 BINARY = ROOT / "output" / "link_emulator"
 
@@ -47,7 +48,7 @@ class Emulator:
 
     def __init__(self, *, port: int = 0, token: str = "test-token", drop_every: int = 0,
                  saved_log: bool = False, start_disconnected: bool = False, binary: Path | None = None,
-                 echo: bool = False):
+                 echo: bool = False, legacy_controls: bool = False):
         self.args = [str(binary or build()), "--port", str(port), "--token", token]
         if drop_every:
             self.args += ["--drop-every", str(drop_every)]
@@ -55,6 +56,8 @@ class Emulator:
             self.args.append("--saved-log")
         if start_disconnected:
             self.args.append("--start-disconnected")
+        if legacy_controls:
+            self.args.append("--legacy-controls")
         self.token = token
         self.echo = echo
         self.proc: subprocess.Popen | None = None

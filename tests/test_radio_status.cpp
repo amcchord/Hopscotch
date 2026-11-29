@@ -36,13 +36,16 @@ int main() {
     assert(payload[6]==0xAB && payload[7]==0xCD && payload[10]==1);
     assert(payload[18]==0xFB && payload[19]==0x2D && payload[20]==0 && payload[21]==75);
     assert(payload[22]==0 && payload[23]==252 && payload[32]=='W' && payload[47]==0);
+    // Pose/posture block: unknown arm angles and rate by default.
+    assert(payload[48]==0x80 && payload[49]==0 && payload[50]==0x80 && payload[56]==0x80);
+    assert(deci(-12.34f) == -123 && deci(std::numeric_limits<float>::quiet_NaN()) == INT16_MIN);
     CrsfReceiver rx; HardwareSerial uart;
     assert(!rx.sendRobotTelemetry(payload,sizeof(payload)));
     rx.begin(uart,1,2,420000);
     assert(rx.sendRobotTelemetry(payload,sizeof(payload)));
-    assert(uart.tx.size()==52 && uart.tx[1]==50 && uart.tx[2]==0x7E);
+    assert(uart.tx.size()==64 && uart.tx[1]==62 && uart.tx[2]==0x7E);
     assert(uart.tx.back()==crc(uart.tx));
-    uart.tx.clear(); uart.tx_space=51;
+    uart.tx.clear(); uart.tx_space=63;
     assert(!rx.sendRobotTelemetry(payload,sizeof(payload)) && uart.tx.empty());
     assert(rx.telemetryDrops()==1);
     uart.tx_space=0;
@@ -53,8 +56,27 @@ int main() {
     std::ofstream fixtures("output/radio-fixtures.lua"); assert(fixtures);
     fixtures << "return {\n"; fixture(fixtures,"drive",payload,sizeof(payload));
     s.flags |= ArmsArmed; s.enabled=63; s.mode=2; s.phase=4; s.motion=256;
-    s.tilt=8825; s.error=-45; s.label="BALANCE"; ++s.sequence; encode(s,payload);
+    s.tilt=8825; s.error=-45; s.label="BALANCING"; ++s.sequence;
+    s.arm_left=deci(4.0f); s.arm_right=deci(-3.5f); s.posture=4; s.posture_flags=1|2|16|32;
+    s.attempts=0x31; s.rate=deci(-2.5f); s.macro_last=(3<<4)|1; s.posture_reason=0;
+    encode(s,payload);
+    assert(payload[48]==0 && payload[49]==40 && payload[50]==0xFF && payload[51]==0xDD);
+    assert(payload[52]==4 && payload[55]==0x31 && payload[56]==0xFF && payload[57]==0xE7 && payload[58]==0x31);
     fixture(fixtures,"balance",payload,sizeof(payload));
+    Snapshot back = s;   // on its back, self-righting with the arm lever, wheels released
+    back.flags = DriveArming|ArmsArmed|RcLinked|ImuFresh|VoltageFresh; back.enabled=48; back.mode=1; back.phase=0;
+    back.motion=0; back.tilt=angle(-168.0f); back.error=INT16_MIN; back.label="SELF-RIGHTING";
+    back.arm_left=deci(80.0f); back.arm_right=deci(81.0f); back.posture=7; back.posture_flags=1|2|8|16|64;
+    back.attempts=0x30; back.rate=deci(9.0f); back.macro_last=0; ++back.sequence; encode(back,payload);
+    fixture(fixtures,"selfright",payload,sizeof(payload));
+    Snapshot gave = back;   // 3 failed hops: hands off until SD is cycled
+    gave.flags = DriveArmed|ArmsArmed|RcLinked|ImuFresh|VoltageFresh; gave.enabled=63; gave.tilt=angle(2.0f);
+    gave.label="3 TRIES FAILED"; gave.arm_left=deci(1.0f); gave.arm_right=deci(-2.0f); gave.posture=13;
+    gave.posture_flags=1|2|16|32; gave.attempts=0x33; gave.posture_reason=4; gave.voltage=219; ++gave.sequence;
+    encode(gave,payload);
+    fixture(fixtures,"gaveup",payload,sizeof(payload));
+    Snapshot legacy = s; ++legacy.sequence; encode(legacy,payload);   // a 48-byte robot (pre-posture)
+    fixture(fixtures,"legacy",payload,STATUS_BASE_SIZE);
     s.faults=2; s.inner_fault=1024; ++s.sequence; encode(s,payload);
     fixture(fixtures,"fault",payload,sizeof(payload));
     uint8_t detail[DETAIL_SIZE]; encodeDetail(15,0x12345678,"tilt out of range (fallen)",detail);

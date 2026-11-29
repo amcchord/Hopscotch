@@ -108,6 +108,7 @@ public:
         r.sample_size = sizeof(BalanceSample);
         r.capabilities = hoplink::CAP_STATUS | hoplink::CAP_LIVE_SAMPLES | hoplink::CAP_RC_CONTROL
                        | hoplink::CAP_LOG_DOWNLOAD | hoplink::CAP_OTA | hoplink::CAP_BOOT_HEALTH
+                       | hoplink::CAP_POSTURE
                        | (_s._hooks.wifi_enabled ? hoplink::CAP_WIFI : 0);
         hoplink::copyText(r.firmware, sizeof(r.firmware), "hopscotch");
         hoplink::copyText(r.git_sha, sizeof(r.git_sha), HOP_GIT_SHA);

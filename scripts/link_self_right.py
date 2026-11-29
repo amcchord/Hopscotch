@@ -20,8 +20,14 @@ into the floor and lifts the nose; the arms become legs near vertical and let
 the body over onto its back. Drive stays armed (rear wheels hold the pivot).
 After either maneuver the nudge returns to 0 (the arms' armed body position).
 
+Posture firmware (HelloRsp capability POSTURE) owns this maneuver: the FLIP
+macro button runs the same lever on the robot (to-back from flat, self-right
+from its back, wheels released while self-righting). This tool then presses
+FLIP and records the result; --manual keeps the host-driven nudge lever (the
+master switch arms both groups, so the wheels stay armed).
+
 usage: scripts/link_self_right.py LABEL [--to-back] [--rate 0.25] [--max-rad 2.8]
-       [--port P] [--force]   (--force: emulator only, skip the pose precondition)
+       [--port P] [--force] [--manual]   (--force: emulator only, skip the pose precondition)
 """
 from __future__ import annotations
 
@@ -72,6 +78,7 @@ def main() -> int:
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--no-camera", action="store_true")
     ap.add_argument("--to-back", action="store_true", help="flat -> on its back instead of self-righting")
+    ap.add_argument("--manual", action="store_true", help="posture firmware: host nudge lever instead of the FLIP macro")
     args = ap.parse_args()
     sign = -1.0 if args.to_back else 1.0          # nudge direction
     if args.to_back and args.max_rad == 2.8:
@@ -130,73 +137,92 @@ def main() -> int:
                 tx.arm(drive=args.to_back, arms=True)
                 time.sleep(1.5)
                 note("arms armed", tilt=round(link.status().tilt, 2))
-                nudge, stall_s, phase, landed_s = 0.0, 0.0, "lift", 0.0
-                period = 0.1
-                while phase in ("lift", "near"):
+                if tx.posture and not args.manual:
+                    # The robot runs the lever itself (src/posture.h ArmLever). FLIP from
+                    # flat goes over onto its back and self-rights again; from its back
+                    # it only self-rights.
+                    note("FLIP macro", posture=link.status().posture_name)
+                    st = tx.macro("flip", timeout=120)
+                    result["lift_end"] = "firmware"
+                    result["end_tilt"] = round(st.tilt, 2)
+                    result["upright"] = abs(unwrap(st.tilt)) < 30
+                    result["on_back"] = 140 <= unwrap(st.tilt) <= 220
+                    note("flip finished", tilt=round(st.tilt, 2), posture=st.posture_name)
+                    tx.disarm()
+                    note("disarmed", tilt=round(st.tilt, 2))
+                    phase = "firmware"
+                else:
+                    phase = "lift"
+                if phase != "firmware":   # host-driven nudge lever (legacy firmware, or --manual)
+                    nudge, stall_s, landed_s = 0.0, 0.0, 0.0
+                    period = 0.1
+                    while phase in ("lift", "near"):
+                        st = link.status()
+                        u = unwrap(st.tilt)
+                        d = progress(u)
+                        a = arms(st)
+                        worst = max(abs(a["arm_left"][1]), abs(a["arm_right"][1]))
+                        stall_s = stall_s + period if worst > args.stall_nm else 0.0
+                        landed_s = landed_s + period if d >= (150 if args.to_back else 135) else 0.0
+                        if landed_s >= 0.3:          # one bad reading cannot end the maneuver
+                            note("on its back" if args.to_back else "on its wheels",
+                                 tilt=round(st.tilt, 2), nudge=round(nudge, 3))
+                            phase = "landed"
+                            break
+                        if d < (-20 if args.to_back else -35):
+                            note("moving away from the goal: stop", tilt=round(st.tilt, 2), nudge=round(nudge, 3))
+                            phase = "abort"
+                            break
+                        if stall_s >= 0.5:
+                            note("arm stall: stop", torque=round(worst, 2), nudge=round(nudge, 3), tilt=round(st.tilt, 2))
+                            phase = "abort"
+                            break
+                        if nudge >= args.max_rad:
+                            note("nudge limit reached", tilt=round(st.tilt, 2))
+                            phase = "abort"
+                            break
+                        if phase == "lift" and d >= 75:
+                            phase = "near"
+                            note("near vertical", tilt=round(st.tilt, 2), nudge=round(nudge, 3))
+                        if abs(st.rate) <= 90:     # pause the ramp while the body is moving fast
+                            step = (args.near_rate if phase == "near" else args.rate) * period
+                            nudge = min(args.max_rad, nudge + step)
+                            tx.set(arm_nudge=nudge_axis_for(sign * nudge))
+                        time.sleep(period)
+                    result["lift_end"] = phase
+                    result["peak_nudge"] = round(nudge, 3)
+                    time.sleep(2.0)
                     st = link.status()
-                    u = unwrap(st.tilt)
-                    d = progress(u)
-                    a = arms(st)
-                    worst = max(abs(a["arm_left"][1]), abs(a["arm_right"][1]))
-                    stall_s = stall_s + period if worst > args.stall_nm else 0.0
-                    landed_s = landed_s + period if d >= (150 if args.to_back else 135) else 0.0
-                    if landed_s >= 0.3:          # one bad reading cannot end the maneuver
-                        note("on its back" if args.to_back else "on its wheels",
-                             tilt=round(st.tilt, 2), nudge=round(nudge, 3))
-                        phase = "landed"
-                        break
-                    if d < (-20 if args.to_back else -35):
-                        note("moving away from the goal: stop", tilt=round(st.tilt, 2), nudge=round(nudge, 3))
-                        phase = "abort"
-                        break
-                    if stall_s >= 0.5:
-                        note("arm stall: stop", torque=round(worst, 2), nudge=round(nudge, 3), tilt=round(st.tilt, 2))
-                        phase = "abort"
-                        break
-                    if nudge >= args.max_rad:
-                        note("nudge limit reached", tilt=round(st.tilt, 2))
-                        phase = "abort"
-                        break
-                    if phase == "lift" and d >= 75:
-                        phase = "near"
-                        note("near vertical", tilt=round(st.tilt, 2), nudge=round(nudge, 3))
-                    if abs(st.rate) <= 90:     # pause the ramp while the body is moving fast
-                        step = (args.near_rate if phase == "near" else args.rate) * period
-                        nudge = min(args.max_rad, nudge + step)
+                    result["after_lift_tilt"] = round(st.tilt, 2)
+                    note("settled", tilt=round(st.tilt, 2), rate=round(st.rate, 1))
+                    # Return the arms toward their armed (body-frame) position; stop if
+                    # they meet the floor (upright) or the body starts moving again.
+                    while nudge > 0:
+                        nudge = max(0.0, nudge - 0.4 * period)
                         tx.set(arm_nudge=nudge_axis_for(sign * nudge))
-                    time.sleep(period)
-                result["lift_end"] = phase
-                result["peak_nudge"] = round(nudge, 3)
-                time.sleep(2.0)
-                st = link.status()
-                result["after_lift_tilt"] = round(st.tilt, 2)
-                note("settled", tilt=round(st.tilt, 2), rate=round(st.rate, 1))
-                # Return the arms toward their armed (body-frame) position; stop if
-                # they meet the floor (upright) or the body starts moving again.
-                while nudge > 0:
-                    nudge = max(0.0, nudge - 0.4 * period)
-                    tx.set(arm_nudge=nudge_axis_for(sign * nudge))
-                    time.sleep(period)
+                        time.sleep(period)
+                        st = link.status()
+                        a = arms(st)
+                        push = -a["arm_left"][1] + a["arm_right"][1]   # down = left -, right +
+                        if not args.to_back and unwrap(st.tilt) < 45 and push > 1.2:
+                            note("arms met the floor on return", nudge=round(nudge, 3))
+                            break
+                        if abs(st.rate) > 40:
+                            note("body moving during return: hold", nudge=round(nudge, 3), rate=round(st.rate, 1))
+                            break
+                    time.sleep(1.0)
                     st = link.status()
-                    a = arms(st)
-                    push = -a["arm_left"][1] + a["arm_right"][1]   # down = left -, right +
-                    if not args.to_back and unwrap(st.tilt) < 45 and push > 1.2:
-                        note("arms met the floor on return", nudge=round(nudge, 3))
-                        break
-                    if abs(st.rate) > 40:
-                        note("body moving during return: hold", nudge=round(nudge, 3), rate=round(st.rate, 1))
-                        break
-                time.sleep(1.0)
-                st = link.status()
-                result["end_tilt"] = round(st.tilt, 2)
-                result["upright"] = abs(unwrap(st.tilt)) < 30
-                result["on_back"] = 140 <= unwrap(st.tilt) <= 220
-                tx.disarm()
-                note("disarmed", tilt=round(st.tilt, 2))
+                    result["end_tilt"] = round(st.tilt, 2)
+                    result["upright"] = abs(unwrap(st.tilt)) < 30
+                    result["on_back"] = 140 <= unwrap(st.tilt) <= 220
+                    tx.disarm()
+                    note("disarmed", tilt=round(st.tilt, 2))
         st = link.status()
         result["end_volts"] = round(st.voltage, 2)
     (out_dir / "self_right.json").write_text(json.dumps(result, indent=1))
     print(json.dumps({k: v for k, v in result.items() if k != "events"}), flush=True)
+    if result.get("lift_end") == "firmware":       # FLIP always ends back on its wheels
+        return 0 if result.get("upright") else 1
     return 0 if result.get("on_back" if args.to_back else "upright") else 1
 
 

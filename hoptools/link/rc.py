@@ -7,10 +7,21 @@ same as with the radio (docs/LINK_PROTOCOL.md, "Control over the link").
     with VirtualTransmitter(link) as tx:      # streams safe frames at 50 Hz
         tx.take_control()                     # LOW frames first, then RcTake
         tx.arm()                              # both groups
-        tx.stand_up()                         # CH7 high + single CH11 tap
+        tx.stand_up()                         # SD (posture) or CH7 + CH11 tap (legacy)
         tx.mark(); tx.drive(0.1, 0.0); time.sleep(1); tx.drive(0, 0)
         tx.lower()
+        tx.macro("twirl")                     # posture firmware: SW1-SW6 on CH3
     # exit (even by exception): frames stop, RcRelease, Disarm
+
+Two firmware control schemes (HelloRsp capability POSTURE tells them apart):
+
+- Posture (docs/RADIO_CONTROLS.md): CH9 (SA) arms both groups, CH10 (SD) is
+  the stand/lay intent the robot carries out itself (hop, quick laydown, self-
+  right, retries), CH3 carries the six macro buttons. `arm()` raises
+  `master_arm`; `stand_up()` / `lower()` move `stand`; `macro()` presses one
+  button. CH6/CH7/CH11 no longer start or lower anything.
+- Legacy (robots before posture): CH9/CH10 arm the arm/drive groups, CH7
+  selects balance and a CH11 tap stands up or lowers.
 
 Firmware facts the helpers respect (src/main.cpp control task):
 - CH11 (execute) held 3 s while the arms are disarmed enters calibration, so
@@ -37,8 +48,16 @@ from .errors import ControlDenied, ControlRevoked, LinkError, LinkTimeout
 
 log = logging.getLogger(__name__)
 
-SWITCHES = ("drive_arm", "arms_arm", "execute", "arm_move_marker", "balance_select", "fast_select")
+SWITCHES = ("drive_arm", "arms_arm", "execute", "arm_move_marker", "balance_select", "fast_select",
+            "master_arm", "stand")
 AXES = ("steering", "throttle", "arm_speed", "arm_nudge", "standing_throttle", "standing_steering")
+# Posture firmware aliases (same channels as the legacy arm switches) and the
+# macro-button channel, fixed in firmware (src/macros.h).
+ALIASES = {"master_arm": "arms_arm", "stand": "drive_arm"}
+MACRO_CHANNEL = 2           # 0-based: physical CH3
+MACRO_BUTTONS = {"jump": 1, "flip": 2, "twirl": 3, "wave": 4, "wiggle": 5, "push_ups": 6}
+MACRO_PRESS_S = 0.25        # held this long (the robot needs two 50 Hz ticks)
+MACRO_IDLE_S = 0.6          # idle level before a press (the robot needs 0.5 s)
 PULSED = ("execute", "arm_move_marker")
 SWITCH_LOW, SWITCH_MID, SWITCH_HIGH = P.CRSF_MIN, P.CRSF_MID, P.CRSF_MAX
 MAX_PULSE_S = 0.5
@@ -66,6 +85,12 @@ def is_high(raw: int) -> bool:
     return (raw - P.CRSF_MID) / (P.CRSF_MAX - P.CRSF_MID) > 0.5
 
 
+def macro_raw(button: int = 0) -> int:
+    """CH3 value the GX12 model sends: idle -90 %, button k adds 4 * 2^(k-1) %."""
+    pct = -90.0 + (4.0 * (1 << (button - 1)) if 1 <= button <= 6 else 0.0)
+    return max(P.CRSF_MIN, min(P.CRSF_MAX, round(P.CRSF_MID + pct * 8.192)))
+
+
 class VirtualTransmitter:
     """Background 50 Hz `RcFrame` sender with named controls and safe helpers.
 
@@ -74,7 +99,8 @@ class VirtualTransmitter:
     interpreter exit stops the frames and sends RcRelease + Disarm.
     """
 
-    def __init__(self, link: RobotLink, *, rate_hz: float = 50.0, channel_map: dict[str, int] | None = None):
+    def __init__(self, link: RobotLink, *, rate_hz: float = 50.0, channel_map: dict[str, int] | None = None,
+                 posture: bool | None = None):
         if not 20.0 <= rate_hz <= 100.0:
             raise ValueError("rate_hz must be 20-100 (the robot needs >= 20 Hz)")
         self.link = link
@@ -85,6 +111,12 @@ class VirtualTransmitter:
         if bad:
             raise ValueError(f"invalid channel map entries {bad}")
         self.channel_map = dict(channel_map)
+        for alias, slot in ALIASES.items():
+            self.channel_map[alias] = self.channel_map[slot]
+        if posture is None:
+            posture = bool(link.hello and link.hello.capabilities & P.Capability.POSTURE)
+        self.posture = posture
+        self._last_macro = 0.0
         self._lock = threading.Lock()
         self._channels = [P.CRSF_MID] * 16
         self._high_since: dict[int, float] = {}
@@ -114,6 +146,8 @@ class VirtualTransmitter:
             self._channels[self.channel_map[name]] = P.CRSF_MID
         for name in SWITCHES:
             self._channels[self.channel_map[name]] = SWITCH_LOW
+        if self.posture:
+            self._channels[MACRO_CHANNEL] = macro_raw(0)
         self._high_since.clear()
 
     def safe(self) -> None:
@@ -373,11 +407,21 @@ class VirtualTransmitter:
             time.sleep(0.05)
 
     def arm(self, drive: bool = True, arms: bool = True, timeout: float = 5.0) -> P.Status:
-        """LOW (rearm), then HIGH on the requested arm switches; waits until armed."""
+        """LOW (rearm), then HIGH on the requested arm switches; waits until armed.
+
+        Posture firmware has one master switch: any request arms both groups
+        (SD stays LOW, so nothing stands up).
+        """
         self.require_control()
         self.set(drive_arm=False, arms_arm=False)
         self.wait_frames(3)
-        self.set(drive_arm=drive, arms_arm=arms)
+        if self.posture:
+            if not (drive and arms):
+                log.warning("posture firmware: SA (master) arms both groups")
+            drive = arms = True
+            self.set(master_arm=True)
+        else:
+            self.set(drive_arm=drive, arms_arm=arms)
 
         def armed(s: P.Status) -> bool:
             return ((not drive or s.has(P.StatusFlag.DRIVE_ARMED)) and (not arms or s.has(P.StatusFlag.ARM_ARMED))
@@ -395,12 +439,20 @@ class VirtualTransmitter:
             self.link.disarm()
             return self.link.wait_status(disarmed, timeout, what="disarm")
 
-    def stand_up(self, fast: bool = False, timeout: float = 8.0) -> P.Status:
-        """Balance select HIGH (+ fast select), one execute tap, wait for 'balancing'.
+    def stand_up(self, fast: bool = False, timeout: float | None = None, *, retry: bool = False) -> P.Status:
+        """Stands the robot up and waits for 'balancing'.
 
-        Raises LinkError with the robot's end reason if the run ends instead.
+        Posture: SD (stand) HIGH; the robot hops (fast stand-up) by itself. With
+        retry=False the first failed attempt lowers SD again (no automatic
+        retries) and raises LinkError; retry=True lets the robot recover and try
+        again (bounded on the robot). Legacy: balance select HIGH (+ fast
+        select), one execute tap. Raises LinkError with the robot's end reason
+        if the run ends instead.
         """
         self.require_control()
+        if self.posture:
+            return self._stand_posture(timeout or (30.0 if retry else 10.0), retry)
+        timeout = timeout or 8.0
         status = self.link.status()
         if not (status.has(P.StatusFlag.DRIVE_ARMED) and status.has(P.StatusFlag.ARM_ARMED)):
             raise ControlDenied(P.RcReason.NONE, "arm both groups before stand_up()")
@@ -420,18 +472,94 @@ class VirtualTransmitter:
             return s.balance_state == 2
         return self._wait(standing, timeout, "balancing")
 
+    def _stand_posture(self, timeout: float, retry: bool) -> P.Status:
+        status = self.link.status()
+        if not (status.has(P.StatusFlag.DRIVE_ARMED) and status.has(P.StatusFlag.ARM_ARMED)):
+            raise ControlDenied(P.RcReason.NONE, "arm both groups before stand_up()")
+        if status.balance_state == 2:
+            return status
+        self.drive(0.0, 0.0)
+        self.set(stand=False)
+        self.wait_frames(3)
+        self.set(stand=True)
+        seen_active = False
+
+        def standing(s: P.Status) -> bool:
+            nonlocal seen_active
+            if s.balance_state or s.has(P.StatusFlag.BALANCE_ACTIVE):
+                seen_active = True
+            if s.posture_name == "gave_up":
+                self.set(stand=False)
+                raise LinkError(f"stand-up gave up: {s.end_reason or 'see the radio screen'}")
+            if not retry and seen_active and not s.balance_state:
+                self.set(stand=False)
+                raise LinkError(f"stand-up ended: {s.end_reason or 'unknown reason'}")
+            return s.balance_state == 2 and s.posture_name in ("balancing", "macro")
+        try:
+            return self._wait(standing, timeout, "balancing")
+        except LinkTimeout:
+            self.set(stand=False)
+            raise
+
     def lower(self, timeout: float = 8.0) -> P.Status:
-        """One execute tap while balancing (supported stand-down); waits for idle."""
+        """Supported stand-down (posture: SD LOW, always the quick laydown;
+        legacy: one execute tap while balancing); waits for idle."""
         self.require_control()
         status = self.link.status()
         if status.balance_state != 2:
             raise ControlDenied(P.RcReason.NONE, "lower() needs the robot balancing")
         self.drive(0.0, 0.0)
+        if self.posture:
+            self.set(stand=False)
+            return self._wait(lambda s: s.balance_state == 0 and not s.has(P.StatusFlag.BALANCE_ACTIVE)
+                              and s.posture_name not in ("laying_down",), timeout, "lowered/idle")
         self.pulse("execute")
         result = self._wait(lambda s: s.balance_state == 0 and not s.has(P.StatusFlag.BALANCE_ACTIVE),
                             timeout, "lowered/idle")
         self.set(balance_select=False, fast_select=False)
         return result
+
+    def macro(self, name: str, *, wait: bool = True, timeout: float = 60.0) -> P.Status:
+        """Presses one GX12 macro button (posture firmware); optionally waits for it to finish.
+
+        Names: jump, flip, twirl, wave, wiggle, push_ups (src/macros.h). The
+        robot checks the preconditions (flat with SD down, or balancing) and
+        refuses otherwise: raises ControlDenied if it never starts.
+        """
+        self.require_control()
+        if not self.posture:
+            raise ControlDenied(P.RcReason.NONE, "this robot firmware has no macro buttons")
+        button = MACRO_BUTTONS.get(name.lower().replace("-", "_"))
+        if button is None:
+            raise ValueError(f"unknown macro {name!r}; one of {sorted(MACRO_BUTTONS)}")
+        wait_idle = self._last_macro + MACRO_PRESS_S + MACRO_IDLE_S - time.monotonic()
+        if wait_idle > 0:
+            time.sleep(wait_idle)
+        before = self.link.status()
+        with self._lock:
+            self._channels[MACRO_CHANNEL] = macro_raw(button)
+        try:
+            time.sleep(MACRO_PRESS_S)
+        finally:
+            with self._lock:
+                self._channels[MACRO_CHANNEL] = macro_raw(0)
+            self._last_macro = time.monotonic()
+        self.wait_frames(2)
+        if not wait:
+            return self.link.status()
+        busy = ("macro", "flipping", "self_righting")
+        started = before.posture_name in busy
+
+        def begun(s: P.Status) -> bool:
+            return s.posture_name in busy or s.macro_name != "none"
+        try:
+            status = self._wait(begun, 0.6, f"macro {name}")
+        except LinkTimeout:
+            if not started:
+                raise ControlDenied(P.RcReason.NONE, f"macro {name} refused by the robot "
+                                    f"(posture {self.link.status().posture_name})") from None
+            status = self.link.status()
+        return self._wait(lambda s: s.posture_name not in busy + ("settling",), timeout, f"macro {name} to finish")
 
     def drive(self, throttle: float, steering: float = 0.0) -> None:
         """Sets throttle/steering (clamped to [-1, 1]) for ground and standing drive."""

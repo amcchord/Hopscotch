@@ -76,6 +76,7 @@ enum class Code : uint8_t {
 enum Capability : uint16_t {
     CAP_STATUS = 1, CAP_LIVE_SAMPLES = 2, CAP_RC_CONTROL = 4, CAP_LOG_DOWNLOAD = 8,
     CAP_OTA = 16, CAP_WIFI = 32, CAP_BOOT_HEALTH = 64,
+    CAP_POSTURE = 128,   // GX12 scheme: CH9 master arm, CH10 stand/lay intent, CH3 macro buttons
 };
 
 enum StatusFlag : uint16_t {
@@ -148,6 +149,7 @@ struct Status {
     char state_name[12];
     char end_reason[24];
     uint8_t boot_health;   // BootHealthCode; appended in v1 (older robots send 240 bytes)
+    uint8_t posture;       // bits 0-4 posture state, 5-7 active macro; appended (older robots: 241 bytes)
 };
 struct LiveSampleHeader { uint16_t sample_index; }; // followed by one raw BalanceSample (240 bytes)
 struct RunEventMsg { uint8_t kind, reserved; uint16_t marker; uint32_t run_id, uptime_ms; char text[48]; };
@@ -170,7 +172,7 @@ static_assert(sizeof(Hello) == 20, "Hello layout");
 static_assert(sizeof(HelloRsp) == 104, "HelloRsp layout");
 static_assert(sizeof(ResultMsg) == 43, "Result layout");
 static_assert(sizeof(MotorStatus) == 20, "MotorStatus layout");
-static_assert(sizeof(Status) == 241, "Status layout");
+static_assert(sizeof(Status) == 242, "Status layout");
 static_assert(sizeof(Status) <= MAX_PAYLOAD, "Status must fit one frame");
 static_assert(sizeof(RunEventMsg) == 60, "RunEvent layout");
 static_assert(sizeof(RcFrame) == 34, "RcFrame layout");

@@ -32,7 +32,7 @@ from hoptools.link import logfile, wifi  # noqa: E402
 from hoptools.link.client import RobotLink, TelemetryQueue  # noqa: E402
 from hoptools.link.errors import (AuthError, ControlDenied, ControlRevoked, ImageError, LinkClosed,  # noqa: E402
                                   LinkDisconnected, LinkTimeout, LogIntegrityError, OtaError, RobotRefused)
-from hoptools.link.rc import MAX_PULSE_S, VirtualTransmitter, axis_raw, switch_raw  # noqa: E402
+from hoptools.link.rc import MAX_PULSE_S, VirtualTransmitter, axis_raw, macro_raw, switch_raw  # noqa: E402
 from hoptools.link.transport import BridgeConnection  # noqa: E402
 
 TOKEN = "test-token"
@@ -661,6 +661,112 @@ class EmulatorControlTests(EmulatorCase):
         self.assertEqual(tx.forced_low, 1)
         with self.assertRaises(ControlDenied):
             tx.pulse("execute")                              # pulses need control
+
+
+class PostureControlTests(EmulatorCase):
+    """GX12 posture scheme over the link: SA master, SD stand/lay, CH3 macro buttons.
+
+    The emulator runs the real src/posture.h state machine; motion is simulated.
+    """
+
+    def setUp(self):
+        self.link = self.open()
+        self.link.rc_states.clear()
+
+    def test_macro_levels_match_firmware_encoding(self):
+        # src/macros.h encodeMask(): idle -90 %, button k adds 4 * 2^(k-1) %.
+        self.assertEqual([macro_raw(k) for k in range(7)], [255, 287, 320, 386, 517, 779, 1303])
+
+    def test_01_capability_and_master_arming(self):
+        self.assertTrue(self.link.hello.capabilities & P.Capability.POSTURE)
+        with VirtualTransmitter(self.link) as tx:
+            self.assertTrue(tx.posture)
+            tx.take_control()
+            self.assertEqual(tx.channels()[2], macro_raw(0))          # safe = macro idle level
+            status = tx.arm(drive=False, arms=True)                    # master arms both anyway
+            self.assertTrue(status.has(P.StatusFlag.DRIVE_ARMED) and status.has(P.StatusFlag.ARM_ARMED))
+            self.assertTrue(wait_until(lambda: self.link.status().posture_name == "ready", 1.0))
+            tx.set(master_arm=False)                                   # SA down: everything off at once
+            status = self.assertDisarmed(self.link)
+            self.assertEqual(status.posture_name, "off")
+
+    def test_02_stand_and_lay_with_sd(self):
+        link = self.link
+        with VirtualTransmitter(link) as tx:
+            tx.take_control()
+            tx.arm()
+            status = tx.stand_up()
+            self.assertEqual((status.balance_state, status.posture_name), (2, "balancing"))
+            self.assertTrue(tx.get("stand") == switch_raw(True))
+            status = tx.lower()
+            self.assertEqual(status.balance_state, 0)
+            self.assertTrue(wait_until(lambda: link.status().posture_name == "ready", 1.0))
+            tx.disarm()
+
+    def test_03_macros_flat_and_standing(self):
+        link = self.link
+        with VirtualTransmitter(link) as tx:
+            tx.take_control()
+            tx.arm()
+            time.sleep(1.0)                                            # still + idle level before a press
+            status = tx.macro("jump")
+            self.assertEqual(status.posture_name, "ready")
+            arm = status.to_dict()["motors"][4]["pos"]
+            self.assertAlmostEqual(arm, 0.0, delta=0.2)               # arms home after the jump
+            tx.stand_up()
+            time.sleep(1.2)
+            with self.assertRaisesRegex(ControlDenied, "refused"):
+                tx.macro("jump")                                       # flat only
+            tx.macro("twirl", wait=False)
+            self.assertTrue(wait_until(lambda: link.status().macro_name == "twirl", 1.0))
+            self.assertTrue(wait_until(lambda: link.status().posture_name == "balancing", 15.0))
+            tx.lower()
+            tx.disarm()
+
+    def test_04_flip_over_and_back(self):
+        link = self.link
+        with VirtualTransmitter(link) as tx:
+            tx.take_control()
+            tx.arm()
+            time.sleep(1.0)
+            tx.macro("flip", timeout=90)
+            status = link.status()
+            self.assertLess(abs(status.tilt), 5.0)
+            self.assertEqual(status.posture_name, "ready")
+            self.assertEqual(status.balance_state, 0)                  # no stand-up with SD down
+            tx.disarm()
+
+    def test_05_on_its_back_with_sd_up_self_rights_then_stands(self):
+        link = self.link
+        self.sim(link, tilt=-170)
+        with VirtualTransmitter(link) as tx:
+            tx.take_control()
+            tx.arm()
+            self.assertTrue(wait_until(lambda: link.status().posture_name == "on_back", 2.0))
+            status = tx.stand_up(retry=True, timeout=90)
+            self.assertEqual((status.balance_state, status.posture_name), (2, "balancing"))
+            tx.lower()
+            tx.disarm()
+
+
+class LegacyControlTests(EmulatorCase):
+    """Robots before posture (the installed image until updated): CH7 + CH11 taps."""
+    EMULATOR_ARGS = dict(legacy_controls=True)
+
+    def test_stand_up_and_lower_with_taps(self):
+        link = self.open()
+        self.assertFalse(link.hello.capabilities & P.Capability.POSTURE)
+        with VirtualTransmitter(link) as tx:
+            self.assertFalse(tx.posture)
+            tx.take_control()
+            self.assertEqual(tx.channels()[2], P.CRSF_MID)            # CH3 untouched
+            tx.arm()
+            self.assertEqual(tx.stand_up().balance_state, 2)
+            self.assertEqual(link.status().posture_name, "off")
+            self.assertEqual(tx.lower().balance_state, 0)
+            with self.assertRaises(ControlDenied):
+                tx.macro("jump")
+            tx.disarm()
 
 
 class EmulatorLogTests(EmulatorCase):
