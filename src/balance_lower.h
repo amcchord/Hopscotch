@@ -42,11 +42,15 @@ struct LowerConfig {
     // Offline model (329 cases): 2.5 and 1.6 rad/s let the body pass the
     // 100/120 deg/s guards in 12 sweep variants; 1.2 rad/s adds no failures,
     // peaks at 76 deg/s and reaches flat 1.9 s after the catch (normal ~7 s).
-    float fast_lower_speed = 1.20f, fast_motor_speed = 2.25f, fast_descent_rate = 70.f;
+    // Robot (quick22, 4/4 complete): body peaked ~100 deg/s at 1.2 rad/s and the
+    // 70 deg/s easing stalled the arms (81 -> 20 deg took 1.75 s, 34 deg/s mean).
+    float fast_lower_speed = 1.20f, fast_motor_speed = 2.25f, fast_descent_rate = 110.f;
     float fast_target_lead = .12f;
     uint32_t fast_blend_ms = 150;
-    float fast_abort_rate = 120.f;      // body rate limit while descending fast
-    float fast_free_fall_rate = 100.f;  // past the pause rate for 100 ms: support lost
+    float fast_abort_rate = 150.f;      // body rate limit while descending fast
+    float fast_free_fall_rate = 140.f;  // this fast for 100 ms: support lost
+    uint32_t fast_calm_ms = 250;        // quick mode settles before deploying faster
+    float fast_taper_hi = 15.f, fast_taper_lo = 4.f;   // deg: blend back to normal
     float catch_return_speed = .50f;
     float one_arm_return = .06f;
     float max_target_lead = .24f;
@@ -177,7 +181,7 @@ public:
         switch (_phase) {
         case LowerPhase::Stopping:
             _left = in.arm_left; _right = in.arm_right;
-            if (confirmed(calm, dt, c.calm_ms)) {
+            if (confirmed(calm, dt, _fast ? c.fast_calm_ms : c.calm_ms)) {
                 _prepare_tilt = in.tilt;
                 enter(LowerPhase::Reaching, now);
             }
@@ -369,7 +373,7 @@ public:
             // after support, then taper to normal between 20 and 5 degrees.
             _return_blend = _fast
                 ? std::min(1.f, float(elapsed)/c.fast_blend_ms)
-                    * std::max(0.f, std::min(1.f, (in.tilt-5.f)/15.f))
+                    * std::max(0.f, std::min(1.f, (in.tilt-c.fast_taper_lo)/(c.fast_taper_hi-c.fast_taper_lo)))
                 : 0.f;
             float return_speed = c.lower_speed + _return_blend*(c.fast_lower_speed-c.lower_speed);
             const float descent_rate = c.descent_rate + _return_blend*(c.fast_descent_rate-c.descent_rate);

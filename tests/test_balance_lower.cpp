@@ -82,15 +82,15 @@ int main() {
       assert(std::fabs(step-cfg.fast_lower_speed*.02f)<.002f);   // full speed (-40 needs no easing)
       assert(std::fabs(fast.lower.armSpeed()-cfg.fast_motor_speed)<.0001f);
       fast.in.rate=-cfg.fast_descent_rate-.5f; b=fast.lower.left(); fast.tick(); assert(fast.lower.left()==b); // pause
-      fast.in.rate=-70; fast.tick(); assert(fast.lower.active()); // 65 deg/s global limit raised to 120
-      fast.in.tilt=12.5f; fast.in.rate=-8; fast.in.arm_left=fast.lower.left(); fast.in.arm_right=fast.lower.right();
+      fast.in.rate=-100; fast.tick(); assert(fast.lower.active()); // 65 deg/s global limit raised to 150
+      fast.in.tilt=.5f*(cfg.fast_taper_hi+cfg.fast_taper_lo); fast.in.rate=-8; fast.in.arm_left=fast.lower.left(); fast.in.arm_right=fast.lower.right();
       b=fast.lower.left(); fast.tick();
       {   // taper: half blend at 12.5 deg
         const float sp=cfg.lower_speed+.5f*(cfg.fast_lower_speed-cfg.lower_speed);
         const float dr=cfg.descent_rate+.5f*(cfg.fast_descent_rate-cfg.descent_rate);
         assert(std::fabs(fast.lower.left()-b-sp*.02f*std::min(1.f,(-8.f+dr)/(dr*.4f)))<.0002f);
       }
-      fast.in.tilt=5; b=fast.lower.left(); fast.tick();
+      fast.in.tilt=cfg.fast_taper_lo; b=fast.lower.left(); fast.tick();
       assert(std::fabs(fast.lower.left()-b-.004f)<.0001f && fast.lower.armSpeed()==.30f);
       fast.in.tilt=0;fast.in.rate=0;fast.in.wheel_left=fast.in.wheel_right=0;
       fast.tick(); assert(fast.lower.phase()==LowerPhase::GroundHold);
@@ -112,8 +112,8 @@ int main() {
         r.in.torque_left=.6f;r.in.torque_right=-.25f;r.in.rate=-6;r.tick();
         assert(r.lower.phase()==LowerPhase::Descending);
         if(fault==0)r.in.healthy=false;
-        if(fault==1){r.in.tilt=50;r.in.rate=-110;}
-        if(fault==2)r.in.rate=120.01f;
+        if(fault==1){r.in.tilt=50;r.in.rate=-145;}
+        if(fault==2)r.in.rate=150.01f;
         for(int i=0;i<6 && r.lower.active();++i)r.tick();
         assert(r.lower.phase()==LowerPhase::Fault);
         if(fault==1) assert(std::strcmp(r.lower.reason(),"lower_support_lost")==0);

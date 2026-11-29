@@ -2320,7 +2320,7 @@ void BalanceController::dumpLog(Print* sink) {
         else
             out.println("# lowering_limits=target_lead_rad:0.24 lower_rad_s:0.16 retract_rad_s:0.30 wheel_stop_accel_rad_s2:3 wheel_command_abs_rad_s:6 body_abs_rate_dps:65 owner_timeout_ms:100 motor_feedback_ms:100 wheel_wrong_sign_ms:100 wheel_sign_start_ms:150");
         if (header.schema_version >= 14)
-            out.println("# lowering_fast=quick_v15 ch6_high_above:0.5 latched_at_lower_CH11_accept:1 fast_lower_pilot_flag:4096 yield_at_first_contact:1 blend_ms:150 fast_speed_rad_s:1.2 fast_motor_rad_s:2.25 pause_descent_dps:70 free_fall_dps:100 yield_needs_two_arm_load:1 descent_abs_rate_dps:120 taper_tilt_deg:20:5 target_lead_rad:0.12 low_torque_pause:0");
+            out.println("# lowering_fast=quick_v15 ch6_high_above:0.5 latched_at_lower_CH11_accept:1 fast_lower_pilot_flag:4096 yield_at_first_contact:1 blend_ms:150 fast_speed_rad_s:1.2 fast_motor_rad_s:2.25 pause_descent_dps:110 free_fall_dps:140 yield_needs_two_arm_load:1 descent_abs_rate_dps:150 taper_tilt_deg:15:4 calm_ms:250 target_lead_rad:0.12 low_torque_pause:0");
         else if (header.schema_version >= 13)
             out.println("# lowering_fast=ch6_high_above:0.5 low_or_center:normal latched_at_lower_CH11_accept:1 fast_lower_pilot_flag:4096 supported_only:1 blend_ms:600 normal_speed_rad_s:0.24 fast_speed_rad_s:1.80 normal_motor_rad_s:0.30 fast_motor_rad_s:2.25 normal_descent_dps:12 fast_descent_dps:50 taper_tilt_deg:20:5 rate_ease_start_fraction:0.6 fast_target_lead_rad:0.06 low_load_above_deg:15 low_load_below_nm:0.2 low_load_return_rad_s:0.24 low_load_forward_rate_max_dps:12 catch_and_final_retraction_unchanged:1");
         else if (header.schema_version >= 12)
