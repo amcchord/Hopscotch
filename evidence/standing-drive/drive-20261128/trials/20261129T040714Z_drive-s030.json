@@ -1,0 +1,263 @@
+{
+ "label": "drive-s030",
+ "stick": 0.3,
+ "seg": 1.5,
+ "plan": [
+  [
+   "neutral",
+   0.0,
+   0.0,
+   1.0
+  ],
+  [
+   "back",
+   -0.3,
+   0.0,
+   1.5
+  ],
+  [
+   "neutral",
+   0.0,
+   0.0,
+   1.5
+  ],
+  [
+   "forward",
+   0.3,
+   0.0,
+   1.5
+  ],
+  [
+   "neutral",
+   0.0,
+   0.0,
+   1.5
+  ],
+  [
+   "turn_right",
+   0.0,
+   0.3,
+   1.0499999999999998
+  ],
+  [
+   "neutral",
+   0.0,
+   0.0,
+   1.0499999999999998
+  ],
+  [
+   "turn_left",
+   0.0,
+   -0.3,
+   1.0499999999999998
+  ],
+  [
+   "neutral",
+   0.0,
+   0.0,
+   1.5
+  ]
+ ],
+ "marks": [
+  {
+   "name": "neutral",
+   "t0": 4.02,
+   "t1": 5.11
+  },
+  {
+   "name": "back",
+   "t0": 5.13,
+   "t1": 6.66
+  },
+  {
+   "name": "neutral",
+   "t0": 6.73,
+   "t1": 8.25
+  },
+  {
+   "name": "forward",
+   "t0": 8.27,
+   "t1": 9.83
+  },
+  {
+   "name": "neutral",
+   "t0": 9.84,
+   "t1": 11.46
+  },
+  {
+   "name": "turn_right",
+   "t0": 11.53,
+   "t1": 12.7
+  },
+  {
+   "name": "neutral",
+   "t0": 12.75,
+   "t1": 13.83
+  },
+  {
+   "name": "turn_left",
+   "t0": 13.87,
+   "t1": 15.09
+  },
+  {
+   "name": "neutral",
+   "t0": 15.18,
+   "t1": 16.68
+  }
+ ],
+ "start_volts": 24.56,
+ "dir": "output/camera/20261129T040714Z_drive-s030",
+ "lowered": true,
+ "end_reason": "lower_complete",
+ "end_volts": 24.53,
+ "bal": "output/camera/20261129T040714Z_drive-s030/run.bal",
+ "score": {
+  "end_reason": "lower_complete",
+  "segments": [
+   {
+    "name": "neutral",
+    "samples": 54,
+    "max_target_vel": 0.06,
+    "max_meas_vel": 0.14,
+    "max_err": 0.05,
+    "max_cmd": 0.1,
+    "sat_ticks": 0,
+    "drift_range": [
+     0.75,
+     0.76
+    ],
+    "max_yaw_diff": 0.007,
+    "lapses": 0,
+    "ready_drops": 0
+   },
+   {
+    "name": "back",
+    "samples": 76,
+    "max_target_vel": 5.11,
+    "max_meas_vel": 1.49,
+    "max_err": 1.59,
+    "max_cmd": 1.48,
+    "sat_ticks": 0,
+    "drift_range": [
+     0.01,
+     0.78
+    ],
+    "max_yaw_diff": 0.01,
+    "lapses": 0,
+    "ready_drops": 0
+   },
+   {
+    "name": "neutral",
+    "samples": 75,
+    "max_target_vel": 5.11,
+    "max_meas_vel": 2.7,
+    "max_err": 1.48,
+    "max_cmd": 2.58,
+    "sat_ticks": 0,
+    "drift_range": [
+     -1.68,
+     -0.11
+    ],
+    "max_yaw_diff": 0.005,
+    "lapses": 0,
+    "ready_drops": 0
+   },
+   {
+    "name": "forward",
+    "samples": 76,
+    "max_target_vel": 5.11,
+    "max_meas_vel": 4.96,
+    "max_err": 1.27,
+    "max_cmd": 4.87,
+    "sat_ticks": 0,
+    "drift_range": [
+     -1.28,
+     1.86
+    ],
+    "max_yaw_diff": 0.01,
+    "lapses": 0,
+    "ready_drops": 0
+   },
+   {
+    "name": "neutral",
+    "samples": 80,
+    "max_target_vel": 5.11,
+    "max_meas_vel": 6.23,
+    "max_err": 1.88,
+    "max_cmd": 6.07,
+    "sat_ticks": 0,
+    "drift_range": [
+     2.06,
+     7.66
+    ],
+    "max_yaw_diff": 0.007,
+    "lapses": 0,
+    "ready_drops": 0
+   },
+   {
+    "name": "turn_right",
+    "samples": 58,
+    "max_target_vel": 0.0,
+    "max_meas_vel": 0.97,
+    "max_err": 0.38,
+    "max_cmd": 1.53,
+    "sat_ticks": 0,
+    "drift_range": [
+     7.36,
+     7.55
+    ],
+    "max_yaw_diff": 0.005,
+    "lapses": 0,
+    "ready_drops": 0
+   },
+   {
+    "name": "neutral",
+    "samples": 53,
+    "max_target_vel": 0.0,
+    "max_meas_vel": 0.7,
+    "max_err": 0.28,
+    "max_cmd": 1.56,
+    "sat_ticks": 0,
+    "drift_range": [
+     7.51,
+     7.72
+    ],
+    "max_yaw_diff": 0.012,
+    "lapses": 0,
+    "ready_drops": 0
+   },
+   {
+    "name": "turn_left",
+    "samples": 61,
+    "max_target_vel": 0.0,
+    "max_meas_vel": 0.48,
+    "max_err": 0.12,
+    "max_cmd": 1.56,
+    "sat_ticks": 0,
+    "drift_range": [
+     7.69,
+     7.89
+    ],
+    "max_yaw_diff": 0.007,
+    "lapses": 2,
+    "ready_drops": 0
+   },
+   {
+    "name": "neutral",
+    "samples": 74,
+    "max_target_vel": 0.0,
+    "max_meas_vel": 0.96,
+    "max_err": 0.3,
+    "max_cmd": 1.72,
+    "sat_ticks": 0,
+    "drift_range": [
+     7.94,
+     8.25
+    ],
+    "max_yaw_diff": 0.019,
+    "lapses": 0,
+    "ready_drops": 0
+   }
+  ]
+ }
+}
