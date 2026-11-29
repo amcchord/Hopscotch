@@ -148,7 +148,7 @@ int main() {
       r.in.rate=-8; r.tick(); assert(r.lower.left()<held); }
     { // No multi-degree backward excursion is accepted in preparation.
       Rig r; r.prepare(); r.in.tilt+=1.6f; r.tick();
-      assert(r.lower.phase()==LowerPhase::Fault); }
+      assert(r.lower.phase()==LowerPhase::Canceling && !r.lower.committed()); }
     { // Physical v5 stopped before contact: the final preparation sample was
       // falling forward with one wheel already over 6 rad/s. Hand off at the
       // earlier measured moving-arm frame, without widening that wheel limit.
@@ -428,10 +428,49 @@ int main() {
       r.in.rate=15.1f; r.tick(); assert(r.lower.phase()==LowerPhase::Reaching);
       r.in.rate=-5.8f; r.tick(); assert(r.lower.phase()==LowerPhase::Reaching);
       r.in.rate=-36; r.tick(); assert(r.lower.phase()==LowerPhase::Reaching);
-      r.in.rate=-36; r.tick(); assert(r.lower.phase()==LowerPhase::Fault);
-      assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0);
+      r.in.rate=-36; r.tick(); assert(r.lower.phase()==LowerPhase::Canceling);   // v16: cancel, not drop
+      assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0 && r.lower.canceled());
       Rig b; b.prepare(); b.in.rate=0; b.in.tilt+=1.6f; b.tick();
-      assert(b.lower.phase()==LowerPhase::Fault); }
+      assert(b.lower.phase()==LowerPhase::Canceling && !b.lower.committed()); }
+    { // v16 (2026-11-28 sigloss-4): a disturbance while the arms deploy returns
+      // them to where they rested at 1 rad/s; the robot keeps balancing.
+      Rig r; r.prepare();
+      for(int i=0;i<8;++i) r.tick();
+      const float deployed=r.in.arm_left; assert(deployed<-.3f && r.in.arm_right>.3f);
+      r.in.rate=33; r.tick(); r.in.rate=43; r.tick();
+      assert(r.lower.phase()==LowerPhase::Canceling && r.lower.overridesArms() && r.lower.active());
+      assert(r.lower.armSpeed()==1.0f && r.lower.wheelCommand()==0 && !r.lower.committed());
+      assert(r.lower.preparationSetpoint(80.f)==80.f);   // ordinary setpoint again
+      r.in.rate=20;                                      // still moving: the cancel carries on
+      float prev=r.lower.left(); int ticks=0;
+      while(r.lower.active() && ticks<200) {
+        r.tick(); ++ticks;
+        assert(r.lower.left()>=prev && r.lower.left()-prev<=.0201f);   // bounded, monotonic return
+        prev=r.lower.left();
+      }
+      assert(r.lower.phase()==LowerPhase::Complete && r.lower.canceled() && !r.lower.supported());
+      assert(std::fabs(r.lower.left())<.001f && std::fabs(r.lower.right())<.001f);
+      assert(ticks>=static_cast<int>(-deployed/.02f) && ticks<=static_cast<int>(-deployed/.02f)+3);
+      assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0);
+      r.lower.reset(); r.in.rate=0; r.start(); assert(!r.lower.canceled()); }
+    { // v16: before commit the motion limits cancel (the upright controller
+      // still balances); in Stopping that ends the request at once.
+      Rig r; r.prepare(); r.tick(); r.in.rate=70; r.tick();
+      assert(r.lower.phase()==LowerPhase::Canceling);
+      assert(std::strcmp(r.lower.reason(),"lower_motion_limit")==0);
+      r.tick(); assert(r.lower.phase()==LowerPhase::Canceling);   // not re-judged while canceling
+      Rig s; s.start(); s.tick(); s.in.tilt=120; s.tick();
+      assert(s.lower.phase()==LowerPhase::Complete && s.lower.canceled() && !s.lower.overridesArms());
+      // Hardware health still faults at once, canceling or not.
+      Rig h; h.prepare(); h.in.rate=-36; h.tick(); h.tick(); assert(h.lower.phase()==LowerPhase::Canceling);
+      h.in.healthy=false; h.tick(); assert(h.lower.phase()==LowerPhase::Fault); }
+    { // v16: arms that cannot return within 4 s still fault.
+      Rig r; r.prepare();
+      for(int i=0;i<8;++i) r.tick();
+      r.in.rate=-36; r.tick(); r.tick(false); assert(r.lower.phase()==LowerPhase::Canceling);
+      for(int i=0;i<199;++i) { r.tick(false); assert(r.lower.phase()==LowerPhase::Canceling); }
+      r.tick(false); r.tick(false);
+      assert(r.lower.phase()==LowerPhase::Fault && std::strcmp(r.lower.reason(),"lower_cancel_timeout")==0); }
     { // v14 hop lowering (hybrid22-1, 2026-11-28): the arms were already at
       // -1.6 rad at commit and met the carpet ~80-100 ms later. With a 100 ms
       // first-load delay the impact was invisible and the +25 deg/s rebound
@@ -461,11 +500,12 @@ int main() {
       }
     }
     { Rig r; r.prepare(); r.in.wheel_left=-6.2f; r.tick();
-      assert(r.lower.phase()==LowerPhase::Fault && !r.lower.committed());
+      assert(r.lower.phase()==LowerPhase::Canceling && !r.lower.committed());
       assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0); }
     { Rig r; r.prepare();
       for(int i=0;i<802 && r.lower.active();++i) { r.tick(false); assert(std::fabs(r.lower.left()-r.in.arm_left)<=.24001f); }
-      assert(r.lower.phase()==LowerPhase::Fault && !r.lower.committed()); }
+      assert(r.lower.phase()==LowerPhase::Complete && r.lower.canceled() && !r.lower.committed());
+      assert(std::strcmp(r.lower.reason(),"lower_prepare_timeout")==0); }
     { Rig r; r.in.wheel_left=20; r.start();
       for(int i=0;i<702;++i) r.tick();
       assert(r.lower.phase()==LowerPhase::Complete && !r.lower.committed());

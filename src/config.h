@@ -436,6 +436,10 @@ static constexpr float BALANCE_SIGNAL_LOSS_CALM_MS = 2000.0f;
 static constexpr float BALANCE_SIGNAL_LOSS_CALM_ERR = 2.0f;     // deg
 static constexpr float BALANCE_SIGNAL_LOSS_CALM_RATE = 6.0f;   // deg/s
 static constexpr float BALANCE_SIGNAL_LOSS_FORCE_MS = 5000.0f; // never settles: lay down anyway
+// A laydown canceled before commit (v16: arms returned, still balancing)
+// refuses new laydown requests this long; a signal-loss retry also needs the
+// settled time again (forced FORCE_MS after the cancel instead of the loss).
+static constexpr uint32_t BALANCE_LOWER_CANCEL_COOLDOWN_MS = 1500;
 static constexpr float BALANCE_PILOT_DEADBAND = 0.06f;
 static constexpr float BALANCE_PILOT_MAX_VEL = 20.0f;
 static constexpr float BALANCE_PILOT_MAX_TURN = 4.5f;
