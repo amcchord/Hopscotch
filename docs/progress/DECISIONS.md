@@ -76,6 +76,16 @@
   tip-up lowers on its arms. A staleness/disconnect link revoke waits until
   balance is idle. Reconsider if a laydown proves less safe than a fall
   somewhere (e.g. near an edge) or the link becomes reliably sub-100 ms.
+- **Only an early backward disturbance cancels a laydown.** Before commit
+  the upright controller still owns the wheels: a backward tip with the arms
+  less than 1 rad out (sigloss-4) returns them at 1 rad/s, keeps the reach's
+  setpoint cap and keeps balancing; requests wait 1.5 s and a signal-loss
+  retry needs its settled time again. Forward departures, wheel limits and
+  later reaches abort as before (the robot drops onto the deployed arms): on
+  2026-11-29 a v16 cancel of a forward wheel-limit fault at 1.67 rad released
+  the cap and the controller ran the robot 1.2 m forward into a fall. Hardware
+  faults and anything after commit still abort. Reconsider with evidence that
+  a later cancel can be recovered without chasing the body.
 - **A failed stand-up lowers itself.** A tip-up fault with the body propped
   on its arms returns them slowly (0.5 rad/s) so the body comes down under
   control; host scripts wait for balance idle before any disarm. Maneuvers in
@@ -86,7 +96,10 @@
   The stored trim is used unless the lying-flat estimate (flat + 90°) differs
   by more than 1.5°; flat readings carry floor slope, the trim goes stale after
   crashes. Reconsider with a slope-independent attitude reference.
-- **Quick laydown yields, it does not hold.** With CH6 HIGH the arms give way
-  as soon as both bear load and the body rides down on them (rigid catches
-  bounced). Normal laydown keeps the confirmed two-arm catch. Reconsider if
-  measured descents approach the 140/150 °/s guards.
+- **Quick laydown yields, it does not hold.** With CH6 HIGH (and always from
+  the GX12 SD switch) the arms give way as soon as both bear load and the body
+  rides down on them (rigid catches bounced). Normal laydown keeps the
+  confirmed two-arm catch. Descents did approach the 140/150 °/s guards (every
+  quick laydown bounces 16-49 °/s off the first contact; sigloss-5 fell at
+  -151 °/s), so since v17 the arms wait while the body is lifted off them.
+  Reconsider if second falls still exceed ~-130 °/s.

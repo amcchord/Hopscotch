@@ -84,9 +84,9 @@ Allow at least two seconds after raising the arm switches and confirm both group
 
 ## Driving while standing
 
-After stand-up settles, keep CH1/CH2 centered for at least one second. CH2 requests forward/back travel and CH1 steers; keep CH7/CH9/CH10 HIGH. Begin with small, separate forward, backward and steering inputs. Center the sticks between each and wait for a stop. Driving limits remain 20 rad/s average wheel request and 4.5 rad/s per-wheel differential turn. Acceleration stays 6 rad/s²; v5 braking stays 8 rad/s² below 4 rad/s, rises smoothly to 20 between 4 and 8 rad/s, then stays at 20. Start around 10% stick (about 0.85 rad/s forward request after deadband). Planned arm movements assist acceleration/braking; confirm clean starts/stops before increasing input. The controller holds the new position/heading after stopping. Physical stopping distance with v5 remains unverified.
+After stand-up settles, keep CH1/CH2 centered for at least one second. CH2 requests forward/back travel and CH1 steers; keep CH7/CH9/CH10 HIGH. Begin with small, separate forward, backward and steering inputs. Center the sticks between each and wait for a stop. Driving limits remain 20 rad/s average wheel request and 4.5 rad/s per-wheel differential turn. Acceleration is 10 rad/s² (2026-11-28); v5 braking stays 8 rad/s² below 4 rad/s, rises smoothly to 20 between 4 and 8 rad/s, then stays at 20. Start around 10% stick (about 0.85 rad/s forward request after deadband). Planned arm movements assist acceleration/braking; confirm clean starts/stops before increasing input. The controller holds the new position/heading after stopping. Physical stopping distance with v5 remains unverified.
 
-A held stick through startup cannot unlock standing drive. If control pauses after stale input or a large balance disturbance, center both sticks and let it settle before trying again. When the controller is Idle, CH1/CH2 can now drive on the ground even with CH7 HIGH; pending stand-up, active balance/lowering and arm return own the wheels exclusively. Center both sticks after a balance handoff before ground drive resumes. Support and lower CH9/CH10 to end; leave power connected for log save/download. See [progressive braking findings](archive/2026-09/BALANCE_DRIVE_BRAKING_2026-09.md) for behavior, evidence and limits.
+A held stick through startup cannot unlock standing drive. If control pauses after stale input or a large balance disturbance (over 5° of error, e.g. a hard stop from ~15 rad/s), center both sticks and let it settle before trying again: once the stopped robot is settled for 1 s it returns to stationary balance, then 400 ms of calm re-enables the sticks (2026-11-29). When the controller is Idle, CH1/CH2 can now drive on the ground even with CH7 HIGH; pending stand-up, active balance/lowering and arm return own the wheels exclusively. Center both sticks after a balance handoff before ground drive resumes. Support and lower CH9/CH10 to end; leave power connected for log save/download. See [progressive braking findings](archive/2026-09/BALANCE_DRIVE_BRAKING_2026-09.md) for behavior, evidence and limits.
 
 ## Supported return to flat
 
@@ -94,6 +94,13 @@ Since 2026-11-28 (lowering v15) CH6 HIGH at the lowering request selects the
 **quick laydown**: the arms yield at the first two-arm contact and the robot is
 flat ~2.6 s after the request ([v15](BALANCE_LOWER_V15_2026-11.md)). The text
 below describes the normal (CH6 low) path.
+
+Since 2026-11-29: a fault before the fall commits (v16: stopping or reaching
+disturbed, timed out or over a motion limit) cancels instead of aborting: the
+arms return at 1 rad/s, the robot keeps balancing and accepts a new request
+after 1.5 s (the run log shows phase 6, `canceling`, and a marker). While
+descending (v17) the arms wait whenever the body bounces more than 1.5° above
+the lowest tilt it reached on them. [Evidence](../evidence/standing-drive/drive-20261129/README.md).
 
 V9 completed a physical flat/Forward finish at 0.24 rad/s supported target
 speed. V13 retains that normal behavior and accelerates supported return with CH6 HIGH.
