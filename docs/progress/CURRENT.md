@@ -1,29 +1,26 @@
 # Current state — November 28, 2026
 
-**Installed robot:** `cebe0ad` (app1), Bluetooth-only default build, installed
-over Bluetooth and `boot_health: marked_valid`. app0 holds `36ff017` (same
-code minus the Status `boot_health` field). Balance, lowering and motor
-algorithms are unchanged from v13 (`7c32bd7`); their physical behavior with this
-firmware is **not yet verified**: every check so far ran with motor power off.
-Settings, calibration and the saved run on LittleFS were never rewritten.
+**Installed robot:** `cebe0ad` (app1), Bluetooth-only default build,
+`boot_health: marked_valid`. app0 holds `36ff017`. Balance, lowering and motor
+algorithms are unchanged from v13 (`7c32bd7`). Settings, calibration and trim
+were never rewritten.
+
+**Physical status (Nov 28, carpet, over Bluetooth):** actuators mapped and
+verified ([map](../FIRMWARE.md#actuator-map-physically-verified-2026-11-28)).
+Normal-speed stand-up worked 2/2 (balancing ~8.9 s, settled 85.7°, RMS
+0.17–0.39°). Supported lowering worked 1/2: run 2 aborted at commit with
+`lower_motion_limit` (rear-right 6.08 rad/s vs 6.0 limit) and dropped onto its
+arms undamaged. [Journal](JOURNAL.md).
 
 **Core2 bridge:** flashed from `8e1ea48` (Core2 v1.1, CH9102 on
 `/dev/cu.usbserial-5A490613411`); connects automatically at MTU 247, 15 ms.
 
-**Verified on hardware (motors unpowered, robot disarmed):** authenticated
-status and streaming; saved-run download over Bluetooth byte-identical to
-Wi-Fi; take-control granted, 300 ms/1 s heartbeat revoke (1.05 s), release;
-Bluetooth OTA ×4; automatic rollback after a boot panic, later images marked
-valid. Bluetooth-only: ping avg 42 ms, 733 KB log in 22 s, OTA 23–35 KB/s, RC
-frame age median 14 / max 46 ms, free heap 191 KB.
-[Journal](JOURNAL.md) has details.
-
-**Next action (needs task authorization and a person at the robot):**
-1. Test Core2 STOP (latch, B to clear) and GX12 arm-switch override with the
-   transmitter in hand.
-2. With motor power on and the robot supported: arm over the link, confirm
-   standing-still telemetry and disarm paths; then a supervised stand-up per
-   [balance testing](../BALANCE_TESTING.md) and [agent testing](../AGENT_TESTING.md).
+**Next action:**
+1. Lowering margin: the rear-left wheel lags during forward-preparing (RMS
+   1.2–1.3 rad/s vs 0.2–0.3 right), pushing the right wheel near the 6 rad/s
+   commit limit. Fix in firmware (emulator/sim first) before relying on it.
+2. Standing drive at ~10 % stick with `scripts/link_standup_trial.py` as the
+   base; Core2 STOP and GX12 override checks still untested with a person.
 
 **Open findings:** emergency disarm with *unpowered* motors stalls the control
 task 15–19 ms (six CAN stop frames × 2 ms bounded transmit timeout; pre-existing,
@@ -34,8 +31,8 @@ pairing/encryption (application HMAC only; unauthenticated `Disarm` by design).
 
 **Test-area camera:** `./hop camera` (UniFi Protect "Project Camera") gives
 snapshots, recordings and telemetry-aligned frames (±0.05 s); `./hop link
-watch --camera` records beside telemetry. Images are private. The view was
-re-aimed during setup: confirm the trial spot is in frame. [Guide](../CAMERA.md).
+watch --camera` records beside telemetry. Images are private. The view
+now covers the trial spot (robot ~3 m out on carpet). [Guide](../CAMERA.md).
 
 **Balance work carried forward:** fast stand-up failed twice
 (`bailout_angle_error`); the slow comparison later failed lowering

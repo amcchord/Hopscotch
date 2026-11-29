@@ -20,6 +20,31 @@ Use [the project map](../WORKBOOK.md) to start a development task.
 
 All six motors communicate over CAN 2.0B extended frames at 1 Mbps. The Atomic CAN Base has no built-in termination resistor — you must add 120 ohm between CAN_H and CAN_L at the bus endpoints.
 
+### Actuator map (physically verified 2026-11-28)
+
+Front is the arm/paddle end: the arms extend past it at Forward. Status,
+`NetworkSnapshot` and the dashboard list motors in `MotorRole` order
+(FrontRight, BackRight, BackLeft, FrontLeft, ArmLeft, ArmRight). Positions and
+speeds below are in firmware coordinates (left-side wheels are sign-reversed in
+`motor_manager.cpp`).
+
+| CAN ID | Role | Verified by |
+|---:|---|---|
+| 10 | Front right wheel | Turns with 20 under steering; holds (≤0.15 rad/s) while balancing |
+| 20 | Rear right wheel | Rolls when the arms lift the nose; balance wheel (Speed mode) |
+| 30 | Rear left wheel | Rolls when the arms lift the nose; balance wheel (Speed mode) |
+| 40 | Front left wheel | Turns with 30 under steering; holds while balancing |
+| 1 | Left arm (cream paddle) | `+` raises the paddle; swings up and over during tip-up |
+| 2 | Right arm (red paddle) | `−` raises the paddle (mirror-mounted); pushes the floor during tip-up |
+
+CH2 throttle `+` drives every wheel `+` and moves the robot forward (paddles
+leading). CH1 steering `+` turns right (left wheels forward). CH4 arm nudge
+`+` (left `+`, right `−`) raises both paddles; `−` presses them into the floor
+and lifts the nose. Normal tip-up drives both arm motors `+` (left +2.72, right
++1.96 rad), so the right arm levers the body up while the left arm swings over
+the top to brace behind; at Forward while balancing both arms point straight up.
+Evidence: `output/session-20261128/map1` (local), journal 2026-11-28.
+
 ## Features
 
 ### Driving

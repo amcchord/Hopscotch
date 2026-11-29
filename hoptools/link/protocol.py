@@ -306,7 +306,11 @@ class StreamCfg(Message):
 
 MOTOR_FORMAT = "BBHHhfff"
 MOTOR_SIZE = struct.calcsize("<" + MOTOR_FORMAT)
-MOTOR_ROLES = ("front_left", "front_right", "back_left", "back_right", "arm_left", "arm_right")
+# Status/NetworkSnapshot motors follow the firmware MotorRole index (src/motor_manager.h):
+# FrontRight=10, BackRight=20, BackLeft=30, FrontLeft=40, ArmLeft=1, ArmRight=2 by default.
+# Physically verified 2026-11-28: steering + turns right with 30/40 forward, the arms lifting
+# the nose roll only 20/30 (rear axle). Use the reported `id` when in doubt.
+MOTOR_ROLES = ("front_right", "back_right", "back_left", "front_left", "arm_left", "arm_right")
 
 
 @dataclass
