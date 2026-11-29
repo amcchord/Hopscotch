@@ -158,11 +158,6 @@ def main() -> int:
                 result["stand_up_s"] = round(time.monotonic() - t0, 2)
                 print(f"BALANCING after {result['stand_up_s']} s:", brief(st), flush=True)
                 rec.note("balancing")
-                time.sleep(3.0)                          # arms return to Forward while balancing
-                st = link.status()
-                if st.balance_state == 2:
-                    forward = arm_positions(st)
-                    result["forward_ref"] = [round(v, 3) for v in forward]
             except LinkError as exc:
                 result["stand_up_error"] = str(exc)
                 print("stand-up did not reach balancing:", exc, flush=True)
@@ -179,6 +174,12 @@ def main() -> int:
                         break
                     time.sleep(0.5)
                 result["held_s"] = round(time.monotonic() - t0 - result.get("stand_up_s", 0), 1)
+                st = link.status()
+                if st.balance_state == 2 and not fell:
+                    # Arms rest at the (floor-homed) Forward by the end of the hold;
+                    # 3 s after capture they can still be assisting the landing.
+                    forward = arm_positions(st)
+                    result["forward_ref"] = [round(v, 3) for v in forward]
                 if not fell and not args.no_lower:
                     tx.set(fast_select=args.fast_lower)   # CH6 latches separately per CH11 request
                     tx.wait_frames(3)

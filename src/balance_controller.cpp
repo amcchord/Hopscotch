@@ -519,7 +519,9 @@ void BalanceController::enterBalancing(float current_roll) {
     // trim learned before the last crash (sensor frame shifts of ~2-4 deg).
     if (_fast_tip_run && _flat_tilt_valid) {
         const float flat_trim = _flat_tilt + BALANCE_EQ_ABOVE_FLAT_DEG - BALANCE_SP_CURVE[0].setpoint_deg;
-        if (std::isfinite(flat_trim) && fabsf(flat_trim - engage_trim) <= BALANCE_FLAT_TRIM_MAX_DIFF_DEG) {
+        const float disagreement = fabsf(flat_trim - engage_trim);
+        if (std::isfinite(flat_trim) && disagreement > BALANCE_FLAT_TRIM_MIN_DIFF_DEG
+            && disagreement <= BALANCE_FLAT_TRIM_MAX_DIFF_DEG) {
             Serial.printf("[Balance] Trim from flat %.2f: %.2f (stored %.2f)\n", _flat_tilt, flat_trim, engage_trim);
             engage_trim = flat_trim;
         }
@@ -2253,7 +2255,7 @@ void BalanceController::dumpLog(Print* sink) {
         else
             out.println("# tip_up=ch6_fast_v1 high_above:0.5 low_or_center:slow latched_at_CH11_accept:1 fast_run_pilot_flag:128");
         if (header.schema_version >= 14)
-            out.println("# fast_tip_trim=from_lying_flat:1 eq_above_flat_deg:90.0 max_diff_from_stored_deg:6 slow_tip_unchanged:1");
+            out.println("# fast_tip_trim=stored_unless_flat_disagrees:1 eq_above_flat_deg:90.0 min_diff_deg:1.5 max_diff_deg:6 slow_tip_unchanged:1");
         if (header.schema_version >= 14)
             out.printf("# fast_tip_trajectory=duration_s:%.2f motor_limit_rad_s:%.2f lead_rad:0.18 legacy_geometric_path:1 quintic_progress:1\n",
                        BALANCE_FAST_TIP_DURATION_S, BALANCE_FAST_TIP_MOTOR_RAD_S);
