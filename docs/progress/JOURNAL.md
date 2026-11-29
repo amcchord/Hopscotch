@@ -4,6 +4,67 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-28 — Test-area camera tools (UniFi Protect "Project Camera")
+
+Scope: let agents see the test floor while commanding the robot and align
+video with telemetry. Branch `codex/camera-tools` (worktree, then retired),
+commit `d4fa5a6`, merged as `681a9b3`. A concurrent session's commit
+`40edc88` had already picked up an early copy of `hoptools/camera/protect.py`;
+`d4fa5a6` completes it.
+
+- `hoptools/camera` + `./hop camera {status,snapshot,record,calibrate,frames,
+  sync,stream-share}`; `./hop link watch --camera`. [Guide](../CAMERA.md).
+- Clock: OSD seconds ticks give each recording's video→host offset (±0.05 s);
+  capture-to-host latency 0.365–0.425 s over eight recordings (720p and 4K).
+  Independent check: OSD second flips landed within ±60 ms of computed whole
+  seconds. Telemetry `t_ms` maps per run by the lower envelope of arrival;
+  `.bal` runs match JSONL records byte-for-byte.
+- Hardening found while testing: ffmpeg outlived a `kill -9`ed recorder (now a
+  bash lifeline finalizes it; macOS bash 3.2 `read -t` cannot tell timeout from
+  EOF); 4K OSD box differs from 720p (per-size table); run splitting must keep
+  file order.
+
+Verification: live status/snapshot/records (medium and high), crash recovery,
+emulator trial (stand-up, marker, lower, `.bal` sync: 228/228 records),
+`link watch --camera` on the emulator, 20 new offline tests (127 Python tests
+pass). CHECK_RESULT
+Production actions: with Austin's approval, created RTSPS `high`+`medium`
+shares on Project Camera (Protect at 192.168.1.1); nothing else on Protect.
+Moved the API key from `docs/protectkey.txt` (untracked) to ignored
+`.secrets/protect_api_key`; `.secrets/` also in `.git/info/exclude`. No robot,
+Core2 or motion operations. Not pushed. Next: point the camera at the robot's
+trial spot before the first supervised trial; record trials with `--camera`.
+
+## 2026-11-28 — Robot on Bluetooth: install, rollback, measurements, BLE-only
+
+Authorized by Austin (motor power off; no backup required). Robot USB console
+`/dev/cu.usbmodem2101`; starting image v13 (app0, Sep 20 build).
+
+- Wi-Fi OTA of `366b093`: transfer verified, but the image **panicked at boot**
+  (`reset_reason` 4). Boot-health rollback returned to v13 automatically. The
+  on-flash core dump (read with esptool 4.8.1; 4.5.1 failed over S3 USB)
+  showed `abort()` in `coex_enable` under `NimBLEDevice::init`: ESP-IDF needs
+  Wi-Fi modem sleep with Bluetooth, and the firmware disabled it. Fixed in
+  `b9faddb`; installed over Wi-Fi, `marked_valid`.
+- Link checks: status/stream; RC take → granted, heartbeat revoke 1.04–1.15 s,
+  release; log over BLE and `/api/log.bin` byte-identical (sha256 `655c4d2f…`).
+  Fixed host `status()` returning a stale in-flight streamed frame.
+- Robot-side DLE request (`40edc88`, installed over BLE: 14 KB/s, 161 rewinds):
+  733 KB log 94 s → 37 s.
+- Bluetooth-only default (`36ff017`, then `cebe0ad` adds Status `boot_health`),
+  both installed over BLE: 34.6 / 23.3 KB/s, `pending_verify` → `marked_valid`
+  visible in `hop link status`. Measurements (BLE + Wi-Fi → BLE only): ping avg
+  66 → 42 ms (max 113 → 64); log 37 → 22 s; RC age median 16–19 → 14 ms, max
+  72–87 → 46 ms; free heap 87 → 191 KB.
+- A binary built before committing reported `40edc88a4+dirty`; `hop build` now
+  refuses a binary whose embedded `HOPSCOTCH_GIT=` differs from the checkout.
+- Timing: link streaming and RC control leave control/balance maxima at
+  5.5 ms; each emergency disarm with unpowered motors raises the control-task
+  max to 15–19 ms (CAN stop frames, 2 ms bounded timeouts; pre-existing).
+
+No motion, arming, settings, calibration or LittleFS writes. Local CI before
+each push. Next: STOP/override checks with a person, then powered disarmed tests.
+
 ## 2026-11-28 — Core2 bridge flashed and verified over USB
 
 Device: M5Stack Core2 v1.1 (ESP32-D0WDQ6-V3 rev 3.1, 16 MB, CH9102 USB serial)

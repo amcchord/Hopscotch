@@ -1,8 +1,10 @@
 # Hopscotch project map
 
 ESP32-S3 firmware for a six-motor robot: four drive wheels, two arms, GX12/ELRS
-control, experimental balancing, Wi-Fi telemetry/OTA, and a Bluetooth LE link
-to an M5Stack Core2 bridge for agent-driven closed-loop testing.
+control and experimental balancing. Telemetry, log download, OTA and
+agent-driven closed-loop control use a Bluetooth LE link to an M5Stack Core2
+USB bridge; the default robot build is Bluetooth-only (Wi-Fi is a fallback
+environment, `m5stack-atoms3r-wifi`).
 
 Start with [current state](docs/progress/CURRENT.md). The root checkout and
 GitHub `main` are the integration baseline. Read only the records relevant to
@@ -19,7 +21,7 @@ while balancing, tested in closed loop over the Bluetooth link.
 | Host tools / agent API | `./hop`, `hoptools/link/` (`RobotLink`, `VirtualTransmitter`), [agent testing](docs/AGENT_TESTING.md) |
 | Telemetry | `src/balance_telemetry.h` (record), `hoptools/telemetry/` (decoder), `telemetry/CATALOG.md` (all past runs), [format](docs/TELEMETRY_FORMAT.md) |
 | Test-area camera (UniFi Protect) | `./hop camera`, `hoptools/camera/`, [camera guide](docs/CAMERA.md); images are private |
-| Wi-Fi/OTA, boot rollback, dashboard | `src/web_server.*`, `boot_health.h`, `network_safety.h`, `data/network.html`, `scripts/robot_wifi.py`, [OTA guide](docs/WIFI_OTA.md) |
+| OTA (`./hop ota --via ble`), boot rollback; Wi-Fi fallback build + dashboard | `src/web_server.*`, `boot_health.h`, `network_safety.h`, `data/network.html`, `scripts/robot_wifi.py`, [OTA guide](docs/WIFI_OTA.md) |
 | Radio display | `radio/SCRIPTS/TELEMETRY/hop.lua`, [radio guide](radio/README.md) |
 | Architecture and hardware | [Firmware reference](docs/FIRMWARE.md), [protocol detail](docs/PROJECT.md) |
 
@@ -33,7 +35,8 @@ evidence, not a branch name, an emulator or a simulator result.
 ./hop --help                     # front door: link, wifi, telemetry, build, ota, emulator
 ./scripts/check_project.sh       # complete offline checks + both pinned firmware builds
 ./scripts/ci_local.sh            # same checks from a fresh clone of HEAD (local CI)
-./scripts/build.sh               # robot build only; never uploads
+./scripts/build.sh               # robot build only (Bluetooth-only); never uploads
+./scripts/build.sh m5stack-atoms3r-wifi   # fallback robot build with Wi-Fi
 ./scripts/build_controller.sh    # Core2 bridge build only
 ./hop emulator                   # virtual robot + bridge for trying host tools
 ./hop camera snapshot --width 1280   # see the test floor; record/sync video with telemetry

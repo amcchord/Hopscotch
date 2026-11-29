@@ -40,6 +40,11 @@ The full design record -- 30+ instrumented runs and 50+ lessons in the current S
 
 ### Wi-Fi telemetry and OTA
 
+The default build is Bluetooth-only since 2026-11-28; this section describes the
+`m5stack-atoms3r-wifi` fallback build. Over Bluetooth the same status, live
+samples, saved-run download and OTA go through the Core2 bridge
+([link protocol](LINK_PROTOCOL.md)).
+
 The robot joins its configured Wi-Fi network and serves an embedded dashboard
 at [hopscotch.local](http://hopscotch.local/). The last tested DHCP address was
 [192.168.1.172](http://192.168.1.172/); use the display's address if it changes.

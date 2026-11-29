@@ -24,7 +24,7 @@ installation and identifies unresolved physical behavior.
 | Telemetry format and all past runs | [`docs/TELEMETRY_FORMAT.md`](docs/TELEMETRY_FORMAT.md), [`telemetry/CATALOG.md`](telemetry/CATALOG.md) |
 
 [Development setup](docs/DEVELOPMENT.md) · [Hardware and architecture](docs/FIRMWARE.md) ·
-[Wi-Fi/OTA and recovery](docs/WIFI_OTA.md) · [Physical test procedure](docs/BALANCE_TESTING.md) ·
+[OTA, boot rollback and recovery](docs/WIFI_OTA.md) · [Physical test procedure](docs/BALANCE_TESTING.md) ·
 [Radio display](radio/README.md) · [Documentation index](docs/README.md)
 
 Historical reports, experiment evidence and raw telemetry remain versioned but

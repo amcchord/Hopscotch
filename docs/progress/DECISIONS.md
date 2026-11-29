@@ -47,3 +47,17 @@
   firmware returns to the previous slot. Marking writes flash, so it happens only
   under the disarmed maintenance interlock. This is a boot safety net, not a
   substitute for supervised physical trials.
+- **The robot is Bluetooth-only by default.** Measured on the robot
+  (2026-11-28), dropping Wi-Fi removed coexistence airtime sharing: 733 KB log
+  download 37 s → 22 s, OTA 18 → 23–35 KB/s, ping average 66 → 42 ms, RC frame
+  age p95 ~55 → 39 ms, free heap 87 → 191 KB. Coexistence also forces Wi-Fi
+  modem sleep. Austin found 2.4 GHz Wi-Fi spotty. `m5stack-atoms3r-wifi` stays
+  buildable (checked) for dashboards or LAN OTA; revisit if a Wi-Fi-only need
+  returns or the bridge becomes unreliable. USB remains the recovery path.
+- **Camera video is private evidence on the host clock.** Trial video comes from
+  the Protect RTSPS stream recorded locally (the Integration API cannot export
+  footage), timed by the camera's burned-in clock against host arrival, so it
+  shares `host_time` with link telemetry. Images show the home: they stay in
+  ignored `output/` or private `artifacts/`, never in Git or shared channels,
+  and tools touch only `Project Camera`. Reconsider if a dedicated, non-home
+  camera or hardware sync (LED/strobe) replaces it. [Camera](../CAMERA.md).

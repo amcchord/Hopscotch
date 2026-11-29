@@ -1,5 +1,12 @@
 # Wi-Fi telemetry and OTA
 
+> **Since 2026-11-28 the default robot build is Bluetooth-only** (env
+> `m5stack-atoms3r`, `HOPSCOTCH_ENABLE_WIFI=0`): update, download logs and
+> monitor over the Core2 bridge with `./hop ota --via ble`, `./hop link log`,
+> `./hop link status` ([agent testing](AGENT_TESTING.md)). Everything below
+> applies to the fallback build `./scripts/build.sh m5stack-atoms3r-wifi`;
+> boot health and rollback apply to both.
+
 Hopscotch joins the configured 2.4 GHz network as `hopscotch.local`. Open
 [hopscotch.local](http://hopscotch.local/) (or the address on the robot display) for live pose,
 motor feedback, RC link state, control timing, saved-run download and application

@@ -1,53 +1,42 @@
 # Current state — November 28, 2026
 
-**Development baseline:** `main` adds the Bluetooth link stack on top of the
-September consolidation: robot NimBLE peripheral with agent "virtual
-transmitter" control, M5Stack Core2 USB bridge (`controller/`), host library and
-`./hop` CLI, raw `BAL2` log download over Wi-Fi and Bluetooth, boot-health OTA
-rollback, firmware git identity, and the standardized telemetry dataset
-(`telemetry/`, 144 runs). [Journal](JOURNAL.md) has the validation record.
-Balance, lowering and motor-control algorithms are unchanged.
+**Installed robot:** `cebe0ad` (app1), Bluetooth-only default build, installed
+over Bluetooth and `boot_health: marked_valid`. app0 holds `36ff017` (same
+code minus the Status `boot_health` field). Balance, lowering and motor
+algorithms are unchanged from v13 (`7c32bd7`); their physical behavior with this
+firmware is **not yet verified**: every check so far ran with motor power off.
+Settings, calibration and the saved run on LittleFS were never rewritten.
 
-**Last verified robot:** still lowering v13 / fast stand-up v2, source
-`7c32bd7a6e48e641345a7fbc067a11d46a0643bf`, app0, telemetry schema 13.
-[Release identity and checks](../../evidence/lowering-v13-integration/README.md).
-The Bluetooth firmware has been built and tested offline only (native tests,
-emulator, both PlatformIO builds); **nothing has been flashed**. No robot,
-Core2, handset, settings or motion operations occurred.
+**Core2 bridge:** flashed from `8e1ea48` (Core2 v1.1, CH9102 on
+`/dev/cu.usbserial-5A490613411`); connects automatically at MTU 247, 15 ms.
 
-**Core2 bridge:** flashed November 28 from `8e1ea48` (Core2 v1.1, CH9102,
-16 MB) and verified over USB: `hello`, `status`, `scan`; screen shows BLE
-scanning. Opening the port no longer resets it (DTR/RTS left at defaults). Its
-radio is unproven until the robot advertises.
+**Verified on hardware (motors unpowered, robot disarmed):** authenticated
+status and streaming; saved-run download over Bluetooth byte-identical to
+Wi-Fi; take-control granted, 300 ms/1 s heartbeat revoke (1.05 s), release;
+Bluetooth OTA ×4; automatic rollback after a boot panic, later images marked
+valid. Bluetooth-only: ping avg 42 ms, 733 KB log in 22 s, OTA 23–35 KB/s, RC
+frame age median 14 / max 46 ms, free heap 191 KB.
+[Journal](JOURNAL.md) has details.
 
-**Next action — robot bring-up (needs task authorization):**
-1. Attach the robot (USB) or confirm Wi-Fi OTA.
-2. Save the robot's current run, then install the new robot firmware: USB, or
-   Wi-Fi OTA of `./hop build` output (`./hop ota --via wifi`). Support and
-   disarm the robot first.
-3. Confirm `/api/info` `git_sha` and `boot_health` → `marked_valid`;
-   `./hop link status`; Core2 STOP; GX12 arm-switch override; heartbeat loss;
-   `./hop link log` vs `./hop wifi log` byte-identical; Bluetooth OTA of the
-   same image; measured BLE throughput and `min_free_heap`.
-Only then attempt supervised agent-driven balance trials
-([agent testing](../AGENT_TESTING.md), [balance testing](../BALANCE_TESTING.md)).
+**Next action (needs task authorization and a person at the robot):**
+1. Test Core2 STOP (latch, B to clear) and GX12 arm-switch override with the
+   transmitter in hand.
+2. With motor power on and the robot supported: arm over the link, confirm
+   standing-still telemetry and disarm paths; then a supervised stand-up per
+   [balance testing](../BALANCE_TESTING.md) and [agent testing](../AGENT_TESTING.md).
 
-**Unverified on hardware:** BLE throughput/MTU/DLE, Wi-Fi + BLE coexistence
-under load, heap headroom, rollback with the installed bootloader, Core2 UI on
-both board revisions (only the v1.1 has been flashed).
+**Open findings:** emergency disarm with *unpowered* motors stalls the control
+task 15–19 ms (six CAN stop frames × 2 ms bounded transmit timeout; pre-existing,
+balance task unaffected) — confirm it vanishes with motor power on. The bridge
+drops some host→robot writes under OTA load (recovered by rewinds; up to 161
+per update) — a bounded retry in the bridge would smooth throughput. No BLE
+pairing/encryption (application HMAC only; unauthenticated `Disarm` by design).
 
 **Balance work carried forward:** fast stand-up failed twice
 (`bailout_angle_error`); the slow comparison later failed lowering
-(`lower_wrong_direction`). Review that comparison and the
+(`lower_wrong_direction`). Review it and the
 [arm/wheel recovery investigation](../../evidence/balance-recovery/rollaway-20260921/README.md)
-before a bounded recovery prototype. `telemetry/CATALOG.md` now summarizes every
-past run. Do not reset trim based only on the failed run.
-
-**Other open items:** Wi-Fi OTA remains slow
-([timing analysis](../archive/2026-09/OTA_THROUGHPUT_2026-09.md)); Lua v3.1
-handset runtime unconfirmed ([record](../archive/2026-09/RADIO_HANDOFF.md));
-Bluetooth has application-level HMAC auth but no BLE pairing/encryption, and
-unauthenticated `Disarm` is accepted by design.
+before a bounded recovery prototype; `telemetry/CATALOG.md` summarizes every run.
 
 **Security follow-up:** the Wi-Fi password appears in already-published historical
 Git documentation (removed from current files). Coordinate credential rotation;
