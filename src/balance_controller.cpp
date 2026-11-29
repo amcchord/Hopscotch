@@ -1320,8 +1320,14 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
                 float dist_l = fabsf(_arm_left_goal  - _arm_left_target);
                 float dist_r = fabsf(_arm_right_goal - _arm_right_target);
                 float longest = (dist_l > dist_r) ? dist_l : dist_r;
-                float speed_l = BALANCE_ARM_RETURN_SPEED;
-                float speed_r = BALANCE_ARM_RETURN_SPEED;
+                float return_speed = BALANCE_ARM_RETURN_SPEED;
+                if (_fast_tip_run) {   // ease out instead of stopping dead (hop landing)
+                    const float v_stop = sqrtf(2.0f * BALANCE_ARM_RETURN_EASE_ACCEL * longest);
+                    return_speed *= clampf(v_stop / BALANCE_ARM_RETURN_SPEED,
+                                           BALANCE_ARM_RETURN_EASE_MIN, 1.0f);
+                }
+                float speed_l = return_speed;
+                float speed_r = return_speed;
                 if (longest > 0.001f) {
                     speed_l *= dist_l / longest;
                     speed_r *= dist_r / longest;
@@ -2253,7 +2259,7 @@ void BalanceController::dumpLog(Print* sink) {
         else
             out.println("# tip_up=ch6_fast_v1 high_above:0.5 low_or_center:slow latched_at_CH11_accept:1 fast_run_pilot_flag:128");
         if (header.schema_version >= 14)
-            out.println("# fast_tip_trim=from_lying_flat:1 eq_above_flat_deg:90.0 max_diff_from_stored_deg:6 slow_tip_unchanged:1");
+            out.println("# fast_tip_trim=from_lying_flat:1 eq_above_flat_deg:90.0 max_diff_from_stored_deg:6 arm_return_ease_rad_s2:3 ease_min_fraction:0.1 slow_tip_unchanged:1");
         if (header.schema_version >= 14)
             out.printf("# fast_tip_trajectory=duration_s:%.2f motor_limit_rad_s:%.2f lead_rad:0.18 legacy_geometric_path:1 quintic_progress:1\n",
                        BALANCE_FAST_TIP_DURATION_S, BALANCE_FAST_TIP_MOTOR_RAD_S);

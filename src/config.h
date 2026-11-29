@@ -183,6 +183,11 @@ static constexpr float    BALANCE_FAST_TIP_LEAD_RAD = 0.18f;
 // trim missed by up to 1.9 deg (sd 0.92) and the capture angle by sd 0.73.
 static constexpr float    BALANCE_EQ_ABOVE_FLAT_DEG     = 90.0f;
 static constexpr float    BALANCE_FLAT_TRIM_MAX_DIFF_DEG = 6.0f;   // larger: suspect slope, keep stored trim
+// Hop arm return ease-out: flat22 hops peaked in error/wheel speed exactly
+// when the 1.5 rad/s return stopped dead (2.3 s after capture, 4 of 5 runs).
+// Decelerate at this rate over the last ~0.375 rad instead (fast runs only).
+static constexpr float    BALANCE_ARM_RETURN_EASE_ACCEL = 3.0f;    // rad/s^2
+static constexpr float    BALANCE_ARM_RETURN_EASE_MIN   = 0.10f;   // fraction of return speed
 static constexpr float    BALANCE_TIP_ABORT_LOWER_MIN_DEG = 8.0f;   // propped above this: lower on the arms
 static constexpr float    BALANCE_TIP_ABORT_RETURN_SPEED = 0.5f;    // rad/s arm return after a tip-up fault
 static constexpr float    BALANCE_PILOT_LAPSE_MS = 200.0f;          // operator lapse tolerated mid-maneuver
