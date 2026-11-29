@@ -4,6 +4,36 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-29 — GX12 merged; laydown cancel and rebound hold; drive ladder 0.75 and 1.0
+
+Austin: merge the GX12 branch; robot plugged back in, resume testing; fresh
+battery mid-session. Branches: `codex/gx12-controls` merged to `main`
+(`96b72af`, doc conflicts only); `codex/laydown-cancel` (`ef9ab3c` … records).
+Installed `34e5aa9` in both slots (app0 active). Battery 23.6 → 23.2 V, swap,
+25.05 → 24.8 V. [Evidence](../../evidence/standing-drive/drive-20261129/README.md).
+
+- GX12 posture assumed RC loss hard-aborts balance; after a short stall SD
+  could no longer lay the robot down. Posture now follows the ride-through.
+- Laydown v16 (pre-commit fault → cancel) caused a runaway in drive-s075b: a
+  forward wheel-limit fault late in the reach released the setpoint cap and the
+  upright controller drove ~1.2 m forward into a fall near the cabinet. v16b
+  cancels only an early backward disturbance (sigloss-4's case), keeps the cap,
+  and aborts a cancel that chases the body; other faults abort as before.
+- Laydown v17: the arms wait while the body is bounced off them (sigloss-5 fell
+  at -151 °/s after a +49 °/s rebound). Since then 6/6 laydowns complete,
+  second falls -98 to -124 °/s. Offline model unchanged (it does not rebound).
+- Standing drive: the drive-mode rest limit cycle (0.3-0.7 rad/s) kept the
+  pilot from ever re-arming after a >5° braking pause; a stopped, settled robot
+  now leaves drive mode after 1 s. Stick 0.75 and 1.0 driven fully: stop peaks
+  18-20.3 rad/s, max error 5.5°, no saturation. Trial waits for pilot ready.
+- Checks: `check_project.sh` after each firmware change (host tests, both
+  builds); 8 raw runs archived; dataset rebuilt (`validate-dataset` OK).
+  `simulate_lowering.py` already failed its own `stale_feedback` assertion
+  before these changes (the faster laydown completes before the injected fault).
+
+Next: GX12 hardware ladder with Austin (RADIO_CONTROLS.md); then arm motion
+while standing.
+
 ## 2026-11-28 — Standing drive ladder; signal loss lays the robot down (robot off)
 
 Austin: continue the driving tests (battery re-installed; robot and camera

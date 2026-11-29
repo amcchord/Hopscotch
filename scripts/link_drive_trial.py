@@ -108,6 +108,7 @@ def main() -> int:
     ap.add_argument("--min-volts", type=float, default=22.0)
     ap.add_argument("--port", default=None)
     ap.add_argument("--no-camera", action="store_true")
+    ap.add_argument("--ready-wait", type=float, default=6.0, help="max seconds to wait for pilot ready")
     args = ap.parse_args()
     if not 0 < args.stick <= 1:
         print("--stick must be in (0, 1]")
@@ -137,6 +138,14 @@ def main() -> int:
             out_dir = Path(rec.dir) if rec else ROOT / "output" / "drive" / args.label
             out_dir.mkdir(parents=True, exist_ok=True)
             result["dir"] = str(out_dir.relative_to(ROOT)) if out_dir.is_relative_to(ROOT) else str(out_dir)
+            pilot = {"flags": 0}
+
+            def on_sample(sample) -> None:          # latest pilot flags (bit 0 = ready)
+                try:
+                    pilot["flags"] = int(sample.decode().get("pilot_flags", 0))
+                except Exception:
+                    pass
+            link.live.add_callback(on_sample)
             with JsonlRecorder(link, out_dir / "telemetry.jsonl"), VirtualTransmitter(link) as tx:
                 time.sleep(1.5)
                 tx.take_control()
@@ -155,6 +164,14 @@ def main() -> int:
                         if st.balance_state != 2:
                             result["left_balance"] = dict(at=name, end_reason=st.end_reason)
                             break
+                        if thr or steer:
+                            # A hard stop can pause the pilot (> 5 deg); wait for
+                            # "ready" so the segment is actually driven.
+                            w0 = time.monotonic()
+                            while not pilot["flags"] & 1 and time.monotonic() - w0 < args.ready_wait:
+                                time.sleep(0.05)
+                            result.setdefault("ready_waits", []).append(
+                                dict(before=name, s=round(time.monotonic() - w0, 2), ready=bool(pilot["flags"] & 1)))
                         mark = dict(name=name, t0=round(time.monotonic() - t0 + settle, 2))
                         tx.drive(thr, steer)
                         end = time.monotonic() + secs
