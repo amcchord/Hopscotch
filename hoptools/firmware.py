@@ -64,9 +64,9 @@ def parse_sizes(build_log: str) -> dict[str, int]:
     return sizes
 
 
-def run_build(repo: Path = ROOT) -> tuple[int, str]:
-    """Runs ./scripts/build.sh, echoing output; returns (exit code, captured output)."""
-    proc = subprocess.Popen(["./scripts/build.sh"], cwd=repo, stdout=subprocess.PIPE,
+def run_build(repo: Path = ROOT, env: str = PIO_ENV) -> tuple[int, str]:
+    """Runs ./scripts/build.sh <env>, echoing output; returns (exit code, captured output)."""
+    proc = subprocess.Popen(["./scripts/build.sh", env], cwd=repo, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
     captured = []
     assert proc.stdout is not None

@@ -17,6 +17,9 @@ else
     exit 1
 fi
 
-echo "Building firmware..."
-"$PIO_BIN" run -e m5stack-atoms3r
+# Optional argument: PlatformIO environment (default: Bluetooth-only robot build;
+# m5stack-atoms3r-wifi adds Wi-Fi).
+PIO_ENV="${1:-m5stack-atoms3r}"
+echo "Building firmware ($PIO_ENV)..."
+"$PIO_BIN" run -e "$PIO_ENV"
 echo "Build complete."

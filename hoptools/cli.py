@@ -309,7 +309,7 @@ def cmd_build(args: argparse.Namespace) -> int:
     built = None
     if not args.package_only:
         started = time.time()
-        code, log = fw.run_build(ROOT)
+        code, log = fw.run_build(ROOT, args.env)
         if code:
             print(f"build failed (exit {code})", file=sys.stderr)
             return code
@@ -447,7 +447,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_telemetry)
 
     p = sub.add_parser("build", help="./scripts/build.sh, then package output/firmware/<sha>[-dirty]/")
-    p.add_argument("--env", default="m5stack-atoms3r", help="PlatformIO environment")
+    p.add_argument("--env", default="m5stack-atoms3r",
+                   help="PlatformIO environment: m5stack-atoms3r (Bluetooth-only, default) or m5stack-atoms3r-wifi")
     p.add_argument("--package-only", action="store_true", help="package the existing .pio build without building")
     p.add_argument("--firmware", type=Path, help="package this firmware.bin instead of .pio/build/<env>/ (records this checkout's commit)")
     p.add_argument("--json", action="store_true")
