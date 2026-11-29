@@ -57,6 +57,7 @@ inline void fromSnapshot(const NetworkSnapshot& s, bool wifi_connected, uint32_t
     memcpy(out.channels, s.channels, sizeof(out.channels));
     copyText(out.state_name, sizeof(out.state_name), s.balance_state);
     copyText(out.end_reason, sizeof(out.end_reason), s.end_reason);
+    out.boot_health = s.boot_health;
 }
 
 }  // namespace link_status

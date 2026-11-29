@@ -113,7 +113,7 @@ def cmd_link_status(args: argparse.Namespace) -> int:
                                f"{'*' if m['flags'] & 2 else ''}" for m in d["motors"])
             return "\n".join([
                 f"robot   {h.firmware} slot {h.slot}  git {h.git_sha}  build {h.build}  "
-                f"proto {h.protocol_version} schema {h.telemetry_schema}  "
+                f"proto {h.protocol_version} schema {h.telemetry_schema}  boot {d['boot_health_name']}  "
                 f"{'authenticated' if link.authenticated else 'NOT authenticated (status only)'}",
                 f"bridge  {(link.bridge_info or {}).get('fw', '?')} {(link.bridge_info or {}).get('version', '')}  "
                 f"BLE {bridge.get('state')}  rssi {bridge.get('rssi', '?')}  mtu {bridge.get('mtu', '?')}",

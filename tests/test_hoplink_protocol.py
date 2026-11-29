@@ -56,6 +56,7 @@ class PurePythonTests(unittest.TestCase):
         for name, size in p.EXPECTED_SIZES.items():
             self.assertEqual(getattr(p, name).struct_size(), size, name)
         self.assertEqual(p.MAX_PAYLOAD, 2 + p.SAMPLE_SIZE)
+        self.assertLessEqual(p.Status.struct_size(), p.MAX_PAYLOAD)
 
     def test_status_round_trip(self):
         s = p.Status(uptime_ms=5, flags=int(p.StatusFlag.DRIVE_ARMED), state_name="IDLE", end_reason="x" * 40)
@@ -101,6 +102,9 @@ class CrossLanguageTests(unittest.TestCase):
         self.assertAlmostEqual(st.motors[5]["pos"], 7.5)
         self.assertEqual(st.channels[15], p.CRSF_MIN + 1500)
         self.assertEqual((st.state_name, st.end_reason), ("BALANCING", "none"))
+        self.assertEqual(st.to_dict()["boot_health_name"], "marked_valid")
+        legacy = p.Status.unpack(v["Status"][:240])        # robots before the field
+        self.assertEqual(legacy.boot_health, 0)
         self.assertEqual(st.pack(), v["Status"])
         for name in ("RunEvent", "RcFrame", "RcState", "LogInfo", "LogDone", "OtaBegin", "OtaAck", "OtaResult"):
             msg = getattr(p, name).unpack(v[name])

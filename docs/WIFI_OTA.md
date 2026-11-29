@@ -334,9 +334,12 @@ Bluetooth updates alike, including the update that installs this firmware.
   affected. Rollback does not protect against an image that is healthy for the
   first minute and fails later, and it is not a signed trust chain.
 
-Confirm on the first update: `/api/info` (or `./hop link status`) shows the
-new `git_sha`, then `boot_health` changes from `pending_verify` to
-`marked_valid` within about 20 seconds of boot. If the installed bootloader
+Confirm after every update: `./hop link status` (or `/api/info` on the Wi-Fi
+build) shows the new `git_sha`, then `boot` changes from `pending_verify` to
+`marked_valid` within about 20 seconds of boot. Verified on the robot on
+2026-11-28: the first link image panicked at boot (Wi-Fi/BLE coexistence) and
+the bootloader returned to the previous image automatically; later images
+were marked valid. If the installed bootloader
 predates rollback support, `boot_health` reports `valid` immediately and USB
 recovery remains the fallback for a boot-broken image.
 

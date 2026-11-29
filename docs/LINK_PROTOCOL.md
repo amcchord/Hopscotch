@@ -74,7 +74,7 @@ forwarded to the host.
 | `Hello` 0x01 | → | `Hello` | `HelloRsp` 0x81 |
 | `Auth` 0x02 | → | 32-byte HMAC | `Result` |
 | `Ping` 0x03 | → | host_ms, token | `Pong` 0x83 (+ robot_ms) |
-| `StatusReq` 0x10 | → | — | `Status` 0x90 (240 bytes) |
+| `StatusReq` 0x10 | → | — | `Status` 0x90 (241 bytes; robots before `boot_health` send 240) |
 | `StreamCfg` 0x11 | → | status_hz (0–20), live_samples (0/1) | `Result`; then periodic `Status` / `LiveSample` |
 | `RcTake` 0x20 | → | — | `RcState` 0xA0 |
 | `RcRelease` 0x21 | → | — | `RcState`; disarms everything if the link was in control |
@@ -122,7 +122,9 @@ reports the robot's channel map; `hoptools.link.rc` names the controls.
 ## Telemetry
 
 `Status` mirrors the Wi-Fi status snapshot (arming, RC source and freshness,
-balance state, tilt/rate/setpoint, power, six motors, channels, timing).
+balance state, tilt/rate/setpoint, power, six motors, channels, timing) and
+ends with `boot_health` (0 unknown, 1 valid, 2 pending_verify, 3 marked_valid,
+4 rolling_back, 5 rollback_failed); receivers accept shorter or longer payloads.
 `LiveSample` carries the exact 240-byte `BalanceSample` record that the robot
 stores for the saved run, so live and saved telemetry share one decoder
 (`hoptools.telemetry.schema.decode_sample`). Indices restart at each

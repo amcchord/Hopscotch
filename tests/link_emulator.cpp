@@ -105,6 +105,7 @@ public:
         s.voltage = 24.1f; s.current = (_drive || _arms) ? 1.2f : 0.1f; s.voltage_fresh = s.current_fresh = true;
         s.log_available = !_saved.empty();
         s.log_samples = static_cast<uint16_t>(_samples.size());
+        s.boot_health = BOOT_VALID;
         static const char* names[] = {"IDLE", "TIPPING_UP", "BALANCING", "RETURN_ARMS", "LOWERING"};
         snprintf(s.balance_state, sizeof(s.balance_state), "%s", names[_state]);
         snprintf(s.end_reason, sizeof(s.end_reason), "%s", _end_reason.c_str());

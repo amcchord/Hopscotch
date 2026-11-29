@@ -160,6 +160,7 @@ CHANNEL_SLOTS = (
     "standing_steering",
 )
 BALANCE_STATES = ("idle", "tipping_up", "balancing", "returning_arms", "lowering")
+BOOT_HEALTH = ("unknown", "valid", "pending_verify", "marked_valid", "rolling_back", "rollback_failed")
 
 
 # ---------------------------------------------------------------------------
@@ -332,8 +333,9 @@ class Status(Message):
     channels: list = field(default_factory=lambda: [CRSF_MID] * 16)
     state_name: str = ""
     end_reason: str = ""
+    boot_health: int = 0   # BOOT_HEALTH index; 0 from robots that predate the field
     TYPE = Type.STATUS
-    FORMAT = "IIHBBbBHfffffHHIII" + MOTOR_FORMAT * 6 + "16H12s24s"
+    FORMAT = "IIHBBbBHfffffHHIII" + MOTOR_FORMAT * 6 + "16H12s24sB"
     STRINGS = {"state_name": 12, "end_reason": 24}
     _COUNTS = {"motors": 6 * 8, "channels": 16}
     _MOTOR_KEYS = ("id", "flags", "error", "age_ms", "temp_c10", "pos", "vel", "torque")
@@ -368,6 +370,7 @@ class Status(Message):
         d["flag_names"] = [f.name.lower() for f in StatusFlag if self.flags & f]
         d["rc_source_name"] = RcSource(self.rc_source).name.lower() if self.rc_source in (0, 1) else str(self.rc_source)
         d["balance_state_name"] = BALANCE_STATES[self.balance_state] if self.balance_state < len(BALANCE_STATES) else str(self.balance_state)
+        d["boot_health_name"] = BOOT_HEALTH[self.boot_health] if self.boot_health < len(BOOT_HEALTH) else str(self.boot_health)
         for role, m in zip(MOTOR_ROLES, d["motors"]):
             m["role"] = role
         return d
@@ -488,7 +491,7 @@ EMPTY_REQUESTS = {Type.STATUS_REQ, Type.RC_TAKE, Type.RC_RELEASE, Type.DISARM, T
                   Type.LOG_INFO_REQ, Type.LOG_RELEASE, Type.OTA_END, Type.OTA_ABORT}
 
 EXPECTED_SIZES = {
-    "Hello": 20, "HelloRsp": 104, "Result": 43, "Status": 240, "RunEvent": 60, "RcFrame": 34,
+    "Hello": 20, "HelloRsp": 104, "Result": 43, "Status": 241, "RunEvent": 60, "RcFrame": 34,
     "RcState": 12, "LogInfo": 32, "LogDone": 13, "OtaBegin": 36, "OtaAck": 8, "OtaResult": 32,
 }
 assert MOTOR_SIZE == 20

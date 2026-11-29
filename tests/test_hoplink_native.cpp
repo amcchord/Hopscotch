@@ -185,6 +185,7 @@ static void printVectors() {
     for (int i = 0; i < 16; ++i) s.channels[i] = static_cast<uint16_t>(CRSF_MIN + 100 * i);
     copyText(s.state_name, sizeof(s.state_name), "BALANCING");
     copyText(s.end_reason, sizeof(s.end_reason), "none");
+    s.boot_health = BOOT_MARKED_VALID;
     emit("Status", &s, sizeof(s));
     RunEventMsg e{}; e.kind = 3; e.marker = 4; e.run_id = 9; e.uptime_ms = 55555; copyText(e.text, sizeof(e.text), "link marker");
     emit("RunEvent", &e, sizeof(e));

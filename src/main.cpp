@@ -245,6 +245,7 @@ static uint32_t rcLinkAgeMs = UINT32_MAX;
 static bool linkRevokeOnDisarm = false;   // a disarm this tick also revokes link control
 static std::atomic<bool> linkDisarmPending{false};
 static bool savedLogAtBoot = false;
+static std::atomic<uint8_t> bootHealthCode{0};   // hoplink::BootHealthCode for link Status
 static LoopTiming networkControlTiming;
 static LoopTiming networkBalanceTiming;
 static QueueHandle_t networkBalanceStats = nullptr;
@@ -1360,6 +1361,7 @@ static void publishNetworkSnapshot(uint32_t now) {
     s.balance_state_id = static_cast<uint8_t>(balanceCtrl.getState());
     s.log_samples = static_cast<uint16_t>(balanceCtrl.logCount());
     s.log_available = savedLogAtBoot || balanceCtrl.logCount() > 0;
+    s.boot_health = bootHealthCode.load();
     s.rearm_required = rcRearmRequired; s.balance_active = balanceCtrl.isActive();
     s.saving_log = balanceCtrl.isLogPendingFlush(); s.maintenance = webUI.maintenance.busy();
     s.safe = maintenanceAllowed();
@@ -1857,6 +1859,7 @@ static void serviceBootHealth(uint32_t now) {
         static boot_health::Monitor instance(pending);
         monitor = &instance;
         webUI.bootHealth.store(boot_health::Monitor::name(monitor->state()));
+        bootHealthCode.store(static_cast<uint8_t>(monitor->state()) + 1);   // hoplink::BootHealthCode
         if (pending) Serial.println("[Boot] New image pending verification; rollback armed");
     }
     if (now - lastCheck < boot_health::CHECK_PERIOD_MS) return;
@@ -1888,6 +1891,7 @@ static void serviceBootHealth(uint32_t now) {
     webUI.maintenance.release();
     monitor->completed(action, ok);
     webUI.bootHealth.store(boot_health::Monitor::name(monitor->state()));
+    bootHealthCode.store(static_cast<uint8_t>(monitor->state()) + 1);   // hoplink::BootHealthCode
 }
 
 void loop() {

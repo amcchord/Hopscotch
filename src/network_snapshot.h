@@ -19,6 +19,7 @@ struct NetworkSnapshot {
     bool radio_link_up = false, log_available = false;
     uint8_t rc_source = 0, balance_state_id = 0;
     uint16_t log_samples = 0;
+    uint8_t boot_health = 0;   // hoplink::BootHealthCode
     int8_t rssi = 0;
     uint8_t lq = 0;
     uint16_t inner_fault = 0, channels[16] = {};

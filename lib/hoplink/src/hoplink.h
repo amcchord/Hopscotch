@@ -89,6 +89,12 @@ enum StatusFlag : uint16_t {
 
 enum class RcSource : uint8_t { Radio = 0, Link = 1 };
 
+// Status.boot_health (src/boot_health.h states, +1; 0 = not reported).
+enum BootHealthCode : uint8_t {
+    BOOT_UNKNOWN = 0, BOOT_VALID = 1, BOOT_PENDING_VERIFY = 2, BOOT_MARKED_VALID = 3,
+    BOOT_ROLLING_BACK = 4, BOOT_ROLLBACK_FAILED = 5,
+};
+
 enum class RcReason : uint8_t {
     None = 0, Granted = 1, Released = 2,
     DeniedArmed = 3, DeniedUnauthorized = 4, DeniedNoFrame = 5, DeniedSwitchesHigh = 6,
@@ -141,6 +147,7 @@ struct Status {
     uint16_t channels[16];
     char state_name[12];
     char end_reason[24];
+    uint8_t boot_health;   // BootHealthCode; appended in v1 (older robots send 240 bytes)
 };
 struct LiveSampleHeader { uint16_t sample_index; }; // followed by one raw BalanceSample (240 bytes)
 struct RunEventMsg { uint8_t kind, reserved; uint16_t marker; uint32_t run_id, uptime_ms; char text[48]; };
@@ -163,7 +170,7 @@ static_assert(sizeof(Hello) == 20, "Hello layout");
 static_assert(sizeof(HelloRsp) == 104, "HelloRsp layout");
 static_assert(sizeof(ResultMsg) == 43, "Result layout");
 static_assert(sizeof(MotorStatus) == 20, "MotorStatus layout");
-static_assert(sizeof(Status) == 240, "Status layout");
+static_assert(sizeof(Status) == 241, "Status layout");
 static_assert(sizeof(Status) <= MAX_PAYLOAD, "Status must fit one frame");
 static_assert(sizeof(RunEventMsg) == 60, "RunEvent layout");
 static_assert(sizeof(RcFrame) == 34, "RcFrame layout");
