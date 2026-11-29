@@ -9,10 +9,12 @@
 #include <limits>
 #include <map>
 #include <utility>
+#include <vector>
 
 namespace {
 std::deque<RobstrideFeedback> replies;
 std::map<std::pair<uint8_t, uint16_t>, float> parameters;
+std::vector<std::pair<uint8_t, uint16_t>> write_order;
 int acceleration_reads = 0, acceleration_writes = 0, current_reads = 0;
 int acceleration_tx_failures = 0, current_tx_failures = 0;
 int current_bad_replies = 0, stop_count = 0;
@@ -23,7 +25,7 @@ bool acceleration_reply = true, current_reply = true;
 float bad_current = 5.0f;
 
 void resetTransport() {
-    replies.clear(); parameters.clear(); Serial.bytes.clear();
+    replies.clear(); parameters.clear(); write_order.clear(); Serial.bytes.clear();
     acceleration_reads = acceleration_writes = current_reads = stop_count = 0;
     acceleration_tx_failures = current_tx_failures = current_bad_replies = 0;
     acceleration_reply = current_reply = true;
@@ -62,6 +64,7 @@ bool Robstride::writeFloatParam(uint8_t id, uint8_t, uint16_t addr, float value)
         --current_tx_failures; return false;
     }
     parameters[{id, addr}] = value;
+    write_order.push_back({id, addr});
     return true;
 }
 
@@ -114,7 +117,38 @@ int main() {
             assert(parameters.at({motor.can_id, RobstrideParam::TARGET_SPEED}) == 0);
         }
         assert(acceleration_reads == 0 && current_reads == 2);
+        // Manufacturer velocity-mode order per motor: limit_cur, acc_rad, spd_ref.
+        for (uint8_t id : {motors.getMotor(MotorRole::BackLeft).can_id, motors.getMotor(MotorRole::BackRight).can_id}) {
+            std::vector<uint16_t> seen;
+            for (const auto& w : write_order) if (w.first == id) seen.push_back(w.second);
+            assert((seen == std::vector<uint16_t>{RobstrideParam::CURRENT_LIMIT, RobstrideParam::ACC_RAD,
+                                                  RobstrideParam::TARGET_SPEED}));
+        }
+        // Re-asserting the write-only acceleration repeats only that write.
+        const int before = acceleration_writes;
+        const size_t writes_before = write_order.size();
+        assert(motors.reassertSpeedAcceleration(MotorRole::BackLeft, 100));
+        assert(motors.reassertSpeedAcceleration(MotorRole::BackRight, 100));
+        assert(acceleration_writes == before + 2 && acceleration_reads == 0);
+        assert(write_order.size() == writes_before + 2);
+        for (size_t i = writes_before; i < write_order.size(); ++i)
+            assert(write_order[i].second == RobstrideParam::ACC_RAD);
     }
+
+    // Re-assert refuses motors that are not enabled in Speed mode, bad values
+    // and unarmed drive, and reports exhausted transmission retries.
+    armSimulatedDrive(motors, can);
+    assert(!motors.reassertSpeedAcceleration(MotorRole::BackLeft, 100));     // still CSP
+    assert(motors.setDriveRunMode(MotorRole::BackLeft, RobstrideRunMode::Speed, 100, 10));
+    assert(!motors.reassertSpeedAcceleration(MotorRole::BackLeft, 0));
+    assert(!motors.reassertSpeedAcceleration(MotorRole::ArmLeft, 100));
+    acceleration_writes = 0; acceleration_tx_failures = 100;
+    assert(!motors.reassertSpeedAcceleration(MotorRole::BackLeft, 100));
+    assert(acceleration_writes == 4);
+    acceleration_tx_failures = 1;
+    assert(motors.reassertSpeedAcceleration(MotorRole::BackLeft, 100));
+    resetTransport(); motors.begin(&can);
+    assert(!motors.reassertSpeedAcceleration(MotorRole::BackLeft, 100) && acceleration_writes == 0);
 
     // Lost transmissions retry; persistent failure stops and refuses the motor.
     armSimulatedDrive(motors, can);
@@ -125,7 +159,7 @@ int main() {
     armSimulatedDrive(motors, can);
     acceleration_tx_failures = 100;
     assert(!motors.setDriveRunMode(MotorRole::BackLeft, RobstrideRunMode::Speed, 100, 10));
-    assert(acceleration_writes == 4 && current_reads == 0 && stop_count == 2);
+    assert(acceleration_writes == 4 && current_reads == 1 && stop_count == 2);
     assert(!motors.getMotor(MotorRole::BackLeft).enabled);
 
     // Current-limit readback remains mandatory, including missing/nonfinite data.
@@ -157,5 +191,5 @@ int main() {
     ping_ok=false;
     assert(!motors.requestMotionFeedback(MotorRole::ArmLeft));
     assert(!motors.requestMotionFeedback(static_cast<MotorRole>(NUM_MOTORS)));
-    std::cout << "Motor setup checks passed: RS05 write-only acceleration, both rear motors, retry/failure paths, mandatory current readback\n";
+    std::cout << "Motor setup checks passed: RS05 write-only acceleration after verified current, re-assert, both rear motors, retry/failure paths, mandatory current readback\n";
 }

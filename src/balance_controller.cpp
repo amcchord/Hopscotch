@@ -395,6 +395,13 @@ void BalanceController::enterTippingUp(bool fast_tip) {
                                          BALANCE_SPEED_ACC_RAD, BALANCE_SPEED_CURRENT_LIMIT_A);
     bool ok_r = _motors->setDriveRunMode(MotorRole::BackRight, RobstrideRunMode::Speed,
                                          BALANCE_SPEED_ACC_RAD, BALANCE_SPEED_CURRENT_LIMIT_A);
+    // RS05 acceleration is write-only. Repeat it once both rear motors are
+    // enabled and quiet: ID 30 (configured first) intermittently stayed near
+    // the 20 rad/s^2 default (5 of 15 surveyed runs, both 2026-11-28 runs).
+    if (ok_l && ok_r) {
+        ok_l = _motors->reassertSpeedAcceleration(MotorRole::BackLeft, BALANCE_SPEED_ACC_RAD);
+        ok_r = _motors->reassertSpeedAcceleration(MotorRole::BackRight, BALANCE_SPEED_ACC_RAD);
+    }
     if (!ok_l || !ok_r) {
         _motors->setDriveRunMode(MotorRole::BackLeft,  RobstrideRunMode::CSP);
         _motors->setDriveRunMode(MotorRole::BackRight, RobstrideRunMode::CSP);
@@ -2142,7 +2149,9 @@ void BalanceController::dumpLog(Print* sink) {
     }
     if (header.schema_version >= 5 && (header.reserved & 32768)) {
         // Metadata-only policy revisions retain historical exports exactly.
-        if (header.schema_version >= 13)
+        if (header.schema_version >= 14)
+            out.println("# lowering=experimental_ch11_forward_catch_v14 state:4 active_pilot_flag:64 phase_shift:8 phase_mask:15");
+        else if (header.schema_version >= 13)
             out.println("# lowering=experimental_ch11_forward_catch_v13 state:4 active_pilot_flag:64 phase_shift:8 phase_mask:15");
         else if (header.schema_version >= 12)
             out.println("# lowering=experimental_ch11_forward_catch_v12 state:4 active_pilot_flag:64 phase_shift:8 phase_mask:15");
@@ -2176,6 +2185,8 @@ void BalanceController::dumpLog(Print* sink) {
         out.println("# lowering_rate=roll_rate_uses_fast_tau_s:0.006 while_pilot_phase_nonzero:1 ordinary_balance_filter_unchanged:1");
         if (header.schema_version >= 8)
             out.println("# lowering_limits=target_lead_rad:0.24 lower_rad_s:0.24 retract_rad_s:0.30 wheel_stop_accel_rad_s2:3 wheel_command_abs_rad_s:6 body_abs_rate_dps:65 owner_timeout_ms:100 motor_feedback_ms:100 wheel_wrong_sign_ms:100 wheel_sign_start_ms:150");
+        if (header.schema_version >= 14)
+            out.println("# lowering_handoff=committed_wheel_abs_rad_s:6 settle_ms:200 settle_wheel_ceiling_rad_s:7.5 settle_overspeed_ms:60 speed_setup:current_limit_then_acc_rad acc_rad_reassert_after_both_rear:1");
         else
             out.println("# lowering_limits=target_lead_rad:0.24 lower_rad_s:0.16 retract_rad_s:0.30 wheel_stop_accel_rad_s2:3 wheel_command_abs_rad_s:6 body_abs_rate_dps:65 owner_timeout_ms:100 motor_feedback_ms:100 wheel_wrong_sign_ms:100 wheel_sign_start_ms:150");
         if (header.schema_version >= 13)

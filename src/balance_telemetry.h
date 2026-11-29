@@ -128,7 +128,7 @@ struct BalanceLogConfigSnapshot {
 };
 
 static constexpr uint32_t BALANCE_LOG_MAGIC = 0x324C4142;  // "BAL2"
-static constexpr uint16_t BALANCE_LOG_SCHEMA_VERSION = 13;
+static constexpr uint16_t BALANCE_LOG_SCHEMA_VERSION = 14;
 
 // On-flash saved-run file: this header, then sample_count samples. The same
 // bytes are downloaded raw over Wi-Fi (/api/log.bin) and Bluetooth, and
@@ -158,7 +158,7 @@ static constexpr uint16_t V4_SAMPLE_BYTES = 240;
 inline bool supported(uint16_t schema, uint16_t bytes) {
     return (schema == 2 && bytes == V2_SAMPLE_BYTES)
         || (schema == 3 && bytes == V3_SAMPLE_BYTES)
-        || ((schema >= 4 && schema <= 13) && bytes == V4_SAMPLE_BYTES); // v5-v13 change policy metadata/flags, not layout
+        || ((schema >= 4 && schema <= 14) && bytes == V4_SAMPLE_BYTES); // v5-v14 change policy metadata/flags, not layout
 }
 }
 static_assert(offsetof(BalanceSample, pilot_forward) == balance_log::V2_SAMPLE_BYTES,

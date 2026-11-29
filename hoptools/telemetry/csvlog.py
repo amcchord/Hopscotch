@@ -1,6 +1,6 @@
 """Reader for every text form of balance telemetry in the repository.
 
-Handles the firmware CSV export (``dumpLog``; telemetry schemas 1-13) both as
+Handles the firmware CSV export (``dumpLog``; telemetry schemas 1-14) both as
 the verbatim transfer (``.wire`` over Wi-Fi, ``.serial`` over USB, including
 ``[Balance] --- Log dump`` wrapper lines and the ``# transport_fnv1a`` trailer)
 and as the cleaned ``.csv`` written by ``scripts/validate_telemetry.py``, plus

@@ -408,19 +408,25 @@ bool MotorManager::setDriveRunMode(MotorRole role, RobstrideRunMode mode,
     }
 
     if (mode == RobstrideRunMode::Speed) {
-        // RS05 acceleration is write-only; current limit supports readback.
-        if (acc_rad_s2 > 0.0f) {
-            if (!writeFloatParamChecked(m.can_id, RobstrideParam::ACC_RAD,
-                                         acc_rad_s2, "ACC_RAD")) {
+        // Manufacturer velocity-mode order: enable -> limit_cur -> acc_rad ->
+        // spd_ref. The verified current-limit round trip also shows the motor
+        // is answering parameter traffic before the write-only acceleration.
+        // Telemetry (2026-11-28 survey) showed ID 30 intermittently capped near
+        // the 20 rad/s^2 default when acceleration was written first, straight
+        // after enable; reassertSpeedAcceleration() repeats it later.
+        if (current_limit_a > 0.0f) {
+            if (!writeFloatParamChecked(m.can_id, RobstrideParam::CURRENT_LIMIT,
+                                         current_limit_a, "CURRENT_LIMIT")) {
+                Serial.printf("[Motors] Current limit NOT confirmed on ID=%d\n", m.can_id);
                 _can->stopMotor(m.can_id, CAN_HOST_ID, false);
                 m.enabled = false;
                 return false;
             }
         }
-        if (current_limit_a > 0.0f) {
-            if (!writeFloatParamChecked(m.can_id, RobstrideParam::CURRENT_LIMIT,
-                                         current_limit_a, "CURRENT_LIMIT")) {
-                Serial.printf("[Motors] Current limit NOT confirmed on ID=%d\n", m.can_id);
+        // RS05 acceleration is write-only: only transmission can be checked.
+        if (acc_rad_s2 > 0.0f) {
+            if (!writeFloatParamChecked(m.can_id, RobstrideParam::ACC_RAD,
+                                         acc_rad_s2, "ACC_RAD")) {
                 _can->stopMotor(m.can_id, CAN_HOST_ID, false);
                 m.enabled = false;
                 return false;
@@ -444,6 +450,14 @@ bool MotorManager::setDriveRunMode(MotorRole role, RobstrideRunMode mode,
     Serial.printf("[Motors] Motor ID=%d run mode -> %d\n",
                   m.can_id, static_cast<int>(mode));
     return true;
+}
+
+bool MotorManager::reassertSpeedAcceleration(MotorRole role, float acc_rad_s2) {
+    int idx = static_cast<int>(role);
+    if (idx >= NUM_DRIVE_MOTORS || !_can || !_drive_armed || !(acc_rad_s2 > 0.0f)) return false;
+    const MotorState& m = _motors[idx];
+    if (!m.enabled || m.run_mode != RobstrideRunMode::Speed) return false;
+    return writeFloatParamChecked(m.can_id, RobstrideParam::ACC_RAD, acc_rad_s2, "ACC_RAD");
 }
 
 bool MotorManager::sendDriveSpeed(MotorRole role, float speed_rad_s) {

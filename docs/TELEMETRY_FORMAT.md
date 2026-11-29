@@ -31,9 +31,9 @@ every offset below):
 | Offset | Field | Type | Meaning |
 | ---: | --- | --- | --- |
 | 0 | `magic` | uint32 | `0x324C4142` (`"BAL2"`) |
-| 4 | `schema_version` | uint16 | 2-13 (current 13) |
+| 4 | `schema_version` | uint16 | 2-14 (current 14) |
 | 6 | `header_size` | uint16 | 388 |
-| 8 | `sample_size` | uint16 | 220 (schema 2), 236 (schema 3), 240 (schema 4-13) |
+| 8 | `sample_size` | uint16 | 220 (schema 2), 236 (schema 3), 240 (schema 4-14) |
 | 10 | `reserved` | uint16 | feature bits, exported as `telemetry_features` |
 | 12 | `sample_count` | uint32 | records that follow (firmware maximum 6000) |
 | 16 / 20 | `start_uptime_ms` / `end_uptime_ms` | uint32 | robot uptime at log start/stop |
@@ -53,7 +53,7 @@ force speed x0.1, confirm ms /10) and `curve_frac[6]`, `curve_sp[6]` (176/200).
 `schema.CONFIG_SPEC` lists every member in order with its export precision.
 
 Samples follow the header. Schema 2 records are the first 220 bytes of today's
-`BalanceSample`, schema 3 the first 236; schemas 4-13 share the 240-byte layout
+`BalanceSample`, schema 3 the first 236; schemas 4-14 share the 240-byte layout
 and differ only in policy metadata and flag meanings. Feature bits
 (`schema.FEATURE_BITS`) decide which fields are known: bit 0 `imu_age_ms`,
 bit 6 (and schema >= 3) the four pilot fields, bit 8 (and schema >= 4)
@@ -233,11 +233,11 @@ names come from the run's own `# lowering_phases=` line (v5+:
 | 60 | `bus_voltage` | float32 | V | 212 | `%.2f` | Motor bus voltage. |
 | 61 | `total_current` | float32 | A | 216 | `%.2f` | Total motor current. |
 | 62 | `imu_age_ms` | uint8 | ms | 23 | `%u` | Maximum IMU sample age in this window, saturated at 255. Empty when feature bit 0 is absent (unknown, not zero). |
-| 63 | `pilot_forward` | float32 | stick | 220 | `%.4f` | Pilot forward/back stick (CH2), normalized -1..1 after deadband. Provided by: BAL2 schema 3-13 when telemetry_features bit 6. |
-| 64 | `pilot_steering` | float32 | stick | 224 | `%.4f` | Pilot steering stick (CH1), normalized -1..1 after deadband. Provided by: BAL2 schema 3-13 when telemetry_features bit 6. |
-| 65 | `pilot_turn` | float32 | rad/s | 228 | `%.4f` | Shaped pilot turn-rate command (wheel differential). Provided by: BAL2 schema 3-13 when telemetry_features bit 6. |
-| 66 | `pilot_flags` | uint32 | bitfield | 232 | `%lu` | Pilot/lowering status bits; lowering phase = (pilot_flags >> 8) & 15 (see decode_pilot_flags). Provided by: BAL2 schema 3-13 when telemetry_features bit 6. |
-| 67 | `pilot_arm` | float32 | fraction | 236 | `%.5f` | Planned arm center fraction after recovery priority, before the arm output filter. Provided by: BAL2 schema 4-13 when telemetry_features bit 8. |
+| 63 | `pilot_forward` | float32 | stick | 220 | `%.4f` | Pilot forward/back stick (CH2), normalized -1..1 after deadband. Provided by: BAL2 schema 3-14 when telemetry_features bit 6. |
+| 64 | `pilot_steering` | float32 | stick | 224 | `%.4f` | Pilot steering stick (CH1), normalized -1..1 after deadband. Provided by: BAL2 schema 3-14 when telemetry_features bit 6. |
+| 65 | `pilot_turn` | float32 | rad/s | 228 | `%.4f` | Shaped pilot turn-rate command (wheel differential). Provided by: BAL2 schema 3-14 when telemetry_features bit 6. |
+| 66 | `pilot_flags` | uint32 | bitfield | 232 | `%lu` | Pilot/lowering status bits; lowering phase = (pilot_flags >> 8) & 15 (see decode_pilot_flags). Provided by: BAL2 schema 3-14 when telemetry_features bit 6. |
+| 67 | `pilot_arm` | float32 | fraction | 236 | `%.5f` | Planned arm center fraction after recovery priority, before the arm output filter. Provided by: BAL2 schema 4-14 when telemetry_features bit 8. |
 
 ## Historical CSV layouts
 
@@ -281,7 +281,7 @@ The dataset reports which layout each run used (`provenance.layout`).
 | `legacy_vel_trim` | deg | April velocity trim term. | No canonical equivalent. |
 | `legacy_flags` | bitfield | April status bits: 0x01 stuck, 0x02/0x04/0x08 safety timers, then (from apr12) 0x10 capture_stable, 0x20 arms_returning, 0x40 ramp_complete, 0x80 arm_correcting. | Bits 0x01 and 0x80 mean something different from today's flags. |
 
-Binary-era CSV exports (schema 1-13) already use canonical names; schema 1 is
+Binary-era CSV exports (schema 1-14) already use canonical names; schema 1 is
 the July text log exported by binary-era firmware (`# legacy_file=1`).
 
 ## Python API (contract)
@@ -335,7 +335,7 @@ validate_dataset(repo, dataset_dir=None) -> list[str]   # empty = valid
 `Run.rows` are dicts of canonical name -> int, float or None. Decoders raise
 `TelemetryError` with a specific message on every integrity failure.
 
-Live Bluetooth samples: each 240-byte notification is one schema-13 record;
+Live Bluetooth samples: each 240-byte notification is one schema-14 record (layout shared with 4-13);
 call `decode_sample(buf, 13, features)` with the features advertised by the
 firmware (or `None` to decode every field). A downloaded `/api/log.bin` is a
 complete BAL2 file: `read_bal(data)`, then `write_bundle(run, dir)`.

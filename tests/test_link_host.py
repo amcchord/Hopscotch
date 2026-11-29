@@ -452,7 +452,7 @@ class EmulatorSessionTests(EmulatorCase):
         link = self.open()
         self.assertTrue(link.authenticated)
         self.assertEqual(link.hello.protocol_version, P.PROTOCOL_VERSION)
-        self.assertEqual(link.hello.telemetry_schema, 13)
+        self.assertEqual(link.hello.telemetry_schema, 14)
         self.assertIn(link.hello.slot, ("app0", "app1"))
         self.assertTrue(link.hello.capabilities & P.Capability.RC_CONTROL)
         self.assertEqual(link.hello.channels()["arms_arm"], 8)
@@ -512,7 +512,7 @@ class EmulatorSessionTests(EmulatorCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         data = json.loads(proc.stdout)
         self.assertTrue(data["ok"] and data["authenticated"])
-        self.assertEqual(data["robot"]["telemetry_schema"], 13)
+        self.assertEqual(data["robot"]["telemetry_schema"], 14)
         self.assertEqual(data["status"]["balance_state_name"], "idle")
         proc = subprocess.run([sys.executable, str(REPO / "hop"), "link", "marker", "--port", self.emu.url, "--json"],
                               capture_output=True, text=True, timeout=30, env=env)

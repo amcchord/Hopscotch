@@ -134,6 +134,11 @@ public:
     bool setDriveRunMode(MotorRole role, RobstrideRunMode mode,
                          float acc_rad_s2 = 0.0f, float current_limit_a = 0.0f);
 
+    // Repeat the write-only RS05 velocity acceleration on a motor that is
+    // already enabled in Speed mode (blocking, ~2 ms per attempt). Returns
+    // false if disarmed, not in Speed mode, or every transmission failed.
+    bool reassertSpeedAcceleration(MotorRole role, float acc_rad_s2);
+
     // Send velocity command to a drive motor in Speed mode (handles reversal).
     // Single TARGET_SPEED param write -- current/accel limits are set once by
     // setDriveRunMode.
