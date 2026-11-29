@@ -6,6 +6,7 @@
     ./hop wifi log | status | disarm | reconnect | ota ...
     ./hop build ; ./hop ota [--via ble|wifi]
     ./hop emulator            # virtual robot + bridge for trying all of the above
+    ./hop camera status | snapshot | record | frames | sync   # test-area camera (docs/CAMERA.md)
 
 Exit status: 0 ok, 1 failure (message on stderr, or {"ok": false, ...} with
 --json), 2 usage, 130 interrupted. No command moves the robot: `hop` never
@@ -142,8 +143,24 @@ def cmd_link_watch(args: argparse.Namespace) -> int:
     from .link.client import rc_state_dict, run_event_dict
     from .link.record import JsonlRecorder, status_json
 
+    camera = None
+    if args.camera is not None:
+        from .camera import ProjectCamera
+        camera = ProjectCamera().record(None if args.camera == "auto" else args.camera, label="watch",
+                                        max_seconds=max(3600.0, (args.seconds or 0) + 60))
+    jsonl = args.jsonl
+    if camera is not None and jsonl is None:
+        jsonl = camera.dir / "telemetry.jsonl"       # `hop camera sync DIR` finds it automatically
     with open_link(args, auth="required") as link:
-        recorder = JsonlRecorder(link, args.jsonl).start() if args.jsonl else None
+        if camera is not None:
+            camera.start()
+            print(f"camera  recording {camera.dir}", file=sys.stderr, flush=True)
+        try:
+            recorder = JsonlRecorder(link, jsonl).start() if jsonl else None
+        except BaseException:
+            if camera is not None:
+                camera.stop()
+            raise
         try:
             link.stream(args.status_hz, args.live)
             end = time.monotonic() + args.seconds if args.seconds else None
@@ -180,11 +197,16 @@ def cmd_link_watch(args: argparse.Namespace) -> int:
         finally:
             if recorder:
                 recorder.stop()
+            clock = camera.stop().get("clock", {}) if camera is not None else None
         summary = dict(kind="summary", ok=True, link=link.stats.as_dict(), transport=link.conn.stats.as_dict(),
-                       live_queue_dropped=link.live.dropped, jsonl=str(args.jsonl) if args.jsonl else None,
-                       jsonl_lines=recorder.lines if recorder else 0)
+                       live_queue_dropped=link.live.dropped, jsonl=str(jsonl) if jsonl else None,
+                       jsonl_lines=recorder.lines if recorder else 0,
+                       camera=None if camera is None else dict(dir=str(camera.dir), clock=clock))
         emit(args, summary, f"summary {json.dumps(summary['link'])}"
-             + (f"\nrecorded {summary['jsonl_lines']} lines to {args.jsonl}" if args.jsonl else ""))
+             + (f"\nrecorded {summary['jsonl_lines']} lines to {jsonl}" if jsonl else "")
+             + (f"\ncamera  {camera.dir} (clock {clock.get('method')}); next: ./hop camera sync {camera.dir}"
+                + (f" --jsonl {jsonl}" if jsonl and Path(jsonl).parent != camera.dir else "")
+                if camera is not None else ""))
     return 0
 
 
@@ -389,7 +411,7 @@ def _wifi_common() -> argparse.ArgumentParser:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="hop", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = parser.add_subparsers(dest="group", metavar="{link,wifi,telemetry,build,ota,emulator}")
+    sub = parser.add_subparsers(dest="group", metavar="{link,wifi,telemetry,build,ota,emulator,camera}")
     common = _link_common()
 
     link = sub.add_parser("link", help="robot over the Core2 Bluetooth bridge")
@@ -405,6 +427,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--status-hz", type=int, default=5, help="status rate 0-20 Hz (default 5)")
     p.add_argument("--seconds", type=float, help="stop after N seconds (default: until Ctrl-C)")
     p.add_argument("--jsonl", type=Path, help="record everything (raw samples included) to a new JSONL file")
+    p.add_argument("--camera", nargs="?", const="auto", metavar="DIR",
+                   help="also record the test-area camera (default dir output/camera/<UTC>Z_watch/, which then "
+                        "also receives telemetry.jsonl unless --jsonl is given); see docs/CAMERA.md")
     p.set_defaults(func=cmd_link_watch)
     p = lsub.add_parser("disarm", parents=[common], help="disarm everything and revoke link control")
     p.set_defaults(func=cmd_link_disarm)
@@ -462,6 +487,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--upload-profile", choices=("paced", "fast"), default="paced", help="--via wifi pacing")
     p.set_defaults(func=cmd_ota)
 
+    p = sub.add_parser("camera", help="test-area camera: status, snapshot, record, frames, sync", add_help=False)
+    p.add_argument("rest", nargs=argparse.REMAINDER)
     p = sub.add_parser("emulator", help="build and run the native virtual robot + bridge")
     p.add_argument("--port", type=int, default=0, help="TCP port (default: any free port)")
     p.add_argument("--token", default="test-token")
@@ -481,6 +508,9 @@ def main(argv: list[str] | None = None) -> int:
     # Passthroughs go straight to the wrapped tool so its own options and --help work unchanged.
     if argv[:1] == ["telemetry"]:
         return run_telemetry(argv[1:])
+    if argv[:1] == ["camera"]:
+        from .camera.cli import main as camera_main
+        return camera_main(argv[1:])
     if len(argv) >= 2 and argv[0] == "wifi" and argv[1] in WIFI_PASSTHROUGH:
         known, rest = _wifi_common().parse_known_args(argv[2:])
         return _robot_wifi(known, [argv[1]] + rest)

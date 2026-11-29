@@ -155,6 +155,15 @@ atomically, and never overwrite a file. Bluetooth and Wi-Fi produce identical
 (`balfile.read_bal(path.read_bytes())`, `bundle.bundle_from_file`); see
 TELEMETRY_FORMAT for the run fields.
 
+## Camera
+
+The test floor is on camera. `./hop camera snapshot --width 1280` shows it
+now; `./hop link watch --live --camera` records video beside the telemetry;
+`cam.record()` wraps a scripted trial; `./hop camera sync DIR` and
+`./hop camera frames DIR --events` line frames up with samples, markers and
+notes on one clock (±0.05 s). Images are private: they stay in ignored
+`output/`. See [CAMERA](CAMERA.md).
+
 ## Firmware
 
 ```sh

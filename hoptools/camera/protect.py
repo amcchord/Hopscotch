@@ -113,7 +113,10 @@ class ProtectClient:
             with urllib.request.urlopen(req, timeout=self.timeout, context=self._ssl) as resp:
                 return resp.read(), resp.headers.get("Content-Type", "")
         except urllib.error.HTTPError as exc:
-            detail = exc.read()[:300].decode("utf-8", "replace")
+            try:
+                detail = exc.read()[:300].decode("utf-8", "replace")
+            finally:
+                exc.close()
             hint = " (API key rejected)" if exc.code in (401, 403) else ""
             raise CameraError(f"Protect {method} {path.split('?')[0]}: HTTP {exc.code}{hint}: {redact(detail)}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:

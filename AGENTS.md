@@ -50,5 +50,8 @@ the first boot check (`boot_health`); later failures still need USB recovery.
 
 `src/network_secrets.h`, configured firmware/ELF files, flash backups and handset
 backups stay local and ignored. Do not print credentials or publish binaries.
+The test-area camera (`./hop camera`, [guide](docs/CAMERA.md)) shows the home:
+keep its images in ignored `output/`, never commit or share them, use only
+`Project Camera`, and never print `.secrets/` keys or stream URLs.
 `artifacts/README.md` maps retained private recovery packages; archived manifests
 may contain historical checkout paths. Validate bytes and identity before reuse.

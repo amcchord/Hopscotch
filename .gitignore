@@ -20,3 +20,4 @@ tmp/
 *.bin
 *.elf
 *.map
+.secrets/

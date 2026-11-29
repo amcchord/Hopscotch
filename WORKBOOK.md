@@ -18,6 +18,7 @@ while balancing, tested in closed loop over the Bluetooth link.
 | Core2 bridge firmware | `controller/` ([README](controller/README.md)); shared header `lib/hoplink/` |
 | Host tools / agent API | `./hop`, `hoptools/link/` (`RobotLink`, `VirtualTransmitter`), [agent testing](docs/AGENT_TESTING.md) |
 | Telemetry | `src/balance_telemetry.h` (record), `hoptools/telemetry/` (decoder), `telemetry/CATALOG.md` (all past runs), [format](docs/TELEMETRY_FORMAT.md) |
+| Test-area camera (UniFi Protect) | `./hop camera`, `hoptools/camera/`, [camera guide](docs/CAMERA.md); images are private |
 | Wi-Fi/OTA, boot rollback, dashboard | `src/web_server.*`, `boot_health.h`, `network_safety.h`, `data/network.html`, `scripts/robot_wifi.py`, [OTA guide](docs/WIFI_OTA.md) |
 | Radio display | `radio/SCRIPTS/TELEMETRY/hop.lua`, [radio guide](radio/README.md) |
 | Architecture and hardware | [Firmware reference](docs/FIRMWARE.md), [protocol detail](docs/PROJECT.md) |
@@ -35,6 +36,7 @@ evidence, not a branch name, an emulator or a simulator result.
 ./scripts/build.sh               # robot build only; never uploads
 ./scripts/build_controller.sh    # Core2 bridge build only
 ./hop emulator                   # virtual robot + bridge for trying host tools
+./hop camera snapshot --width 1280   # see the test floor; record/sync video with telemetry
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
