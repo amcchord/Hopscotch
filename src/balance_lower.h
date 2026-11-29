@@ -42,7 +42,12 @@ struct LowerConfig {
     float max_target_lead = .24f;
     float contact_torque = .40f;
     float launch_accel = 2.0f, launch_speed = 2.0f; // rear rad/s^2 and rad/s
-    float wheel_stop_accel = 3.f;
+    // v14: 3 -> 8 rad/s^2. 2026-11-28 lowerings: successful catches met the
+    // floor with the rear wheels at 2.6-3.9 rad/s (mean 3.3), failures at
+    // 3.4-5.6 (mean 4.4); at 3 rad/s^2 the coast kept driving the base under
+    // the caught body for ~1.5 s and pushed it back up (rebound 15-33 deg/s
+    // -> lower_wrong_direction / lower_motion_limit, 7 of 16).
+    float wheel_stop_accel = 8.f;
     float forward_drop = 1.f, forward_rate = 2.f, launch_rate = 6.f;
     float calm_wheel = .65f, calm_rate = 4, calm_error = 2;
     float descent_rate = 12, abort_rate = 65, abort_wheel = 6;

@@ -325,7 +325,7 @@ int main() {
         r.tick(false);
         assert(r.lower.active());
         assert(r.lower.wheelCommand()<previous);
-        assert(previous-r.lower.wheelCommand()<=.06001f);
+        assert(previous-r.lower.wheelCommand()<=.16001f);   // 8 rad/s^2 x 20 ms (v14)
         previous=r.lower.wheelCommand();
       }
       assert(r.lower.supported() && r.lower.phase()==LowerPhase::Descending);
