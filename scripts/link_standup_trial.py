@@ -51,6 +51,29 @@ def arm_positions(st: P.Status) -> tuple[float, float]:
     return m["arm_left"]["pos"], m["arm_right"]["pos"]
 
 
+def stand_up(link: RobotLink, tx: VirtualTransmitter, fast: bool, timeout: float) -> P.Status:
+    """Like tx.stand_up(), but reports a refused start (never left idle) within 3 s."""
+    tx.require_control()
+    tx.set(balance_select=True, fast_select=fast)
+    tx.wait_frames(3)
+    tx.pulse("execute")
+    t0, seen = time.monotonic(), False
+    while True:
+        tx.require_control()
+        st = link.status()
+        if st.balance_state or st.has(F.BALANCE_ACTIVE):
+            seen = True
+        elif seen:
+            raise LinkError(f"stand-up ended: {st.end_reason or 'unknown reason'}")
+        elif time.monotonic() - t0 > 3.0:
+            raise LinkError("tip-up refused: robot never left idle (check flat/still, feedback)")
+        if st.balance_state == 2:
+            return st
+        if time.monotonic() - t0 > timeout:
+            raise LinkError(f"timed out waiting for balancing: {st.to_dict()['balance_state_name']}")
+        time.sleep(0.05)
+
+
 def recover_to_floor(link: RobotLink, tx: VirtualTransmitter, forward: tuple[float, float],
                      flat_tilt: float, rate_rad_s: float = 0.15) -> dict:
     """Slowly return both arms to `forward` (absolute) so a propped body comes down.
@@ -130,7 +153,7 @@ def main() -> int:
             rec.note("stand_up requested")
             t0 = time.monotonic()
             try:
-                st = tx.stand_up(fast=args.fast, timeout=25.0)
+                st = stand_up(link, tx, args.fast, 25.0)
                 result["stand_up_s"] = round(time.monotonic() - t0, 2)
                 print(f"BALANCING after {result['stand_up_s']} s:", brief(st), flush=True)
                 rec.note("balancing")

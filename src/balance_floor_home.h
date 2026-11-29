@@ -34,6 +34,10 @@ struct FloorHomeConfig {
     float max_abs_rate = 20.f;     // deg/s
     float max_lift = 2.f;          // deg of nose rise: pushing without detecting
     uint32_t timeout_ms = 6000;
+    // The Speed-mode setup just before this blocks feedback processing, so
+    // the first ticks can be stale (2026-11-28: every start refused). Hold
+    // still until feedback is fresh, as FastTipStart does; then require it.
+    uint32_t feedback_wait_ms = 1000;
 };
 
 class ArmFloorHome {
@@ -52,9 +56,9 @@ public:
     bool start(uint32_t now, const FloorHomeInput& in, float sign_left, float sign_right,
                const FloorHomeConfig& c = {}) {
         *this = ArmFloorHome{};
-        if (!finite(in) || !in.healthy || sign_left == 0 || sign_right == 0
+        if (!finite(in) || sign_left == 0 || sign_right == 0
             || std::fabs(in.tilt) > c.max_abs_tilt || std::fabs(in.rate) > c.max_abs_rate) {
-            _reason = "Floor home refused: lie flat and still, fresh feedback";
+            _reason = "Floor home refused: lie flat and still";
             return false;
         }
         _active = true;
@@ -69,8 +73,13 @@ public:
 
     void step(uint32_t now, float dt, const FloorHomeInput& in, const FloorHomeConfig& c = {}) {
         if (!_active) return;
-        if (!finite(in) || !in.healthy || !std::isfinite(dt) || dt <= 0 || dt > .1f)
-            return fail("Floor home stopped: stale or invalid feedback");
+        if (!finite(in) || !std::isfinite(dt) || dt <= 0 || dt > .1f)
+            return fail("Floor home stopped: invalid feedback");
+        if (!in.healthy) {
+            if (!_seen_healthy && now - _start_ms <= c.feedback_wait_ms) return; // hold still
+            return fail("Floor home stopped: stale feedback or disarmed");
+        }
+        _seen_healthy = true;
         if (std::fabs(in.tilt) > c.max_abs_tilt || std::fabs(in.rate) > c.max_abs_rate
             || in.tilt > _start_tilt + c.max_lift)
             return fail("Floor home stopped: body moved");
@@ -97,7 +106,7 @@ public:
     }
 
 private:
-    bool _active = false, _done = false;
+    bool _active = false, _done = false, _seen_healthy = false;
     bool _found[2] = {false, false};
     float _down[2] = {0, 0}, _start[2] = {0, 0}, _target[2] = {0, 0}, _forward[2] = {0, 0};
     float _contact_ms[2] = {0, 0};

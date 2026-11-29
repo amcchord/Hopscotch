@@ -87,7 +87,15 @@ int main() {
     { // Body must be lying still; nose rise or motion stops it.
       Rig r(4.1f, 3.4f); r.in.tilt = 30; assert(!r.start() && r.home.failed());
       Rig s(4.1f, 3.4f); s.in.rate = 25; assert(!s.start());
-      Rig t(4.1f, 3.4f); t.in.healthy = false; assert(!t.start());
+      // Stale feedback right after the blocking Speed-mode setup: hold still,
+      // proceed once fresh (within 1 s), refuse if it never becomes fresh.
+      Rig t(4.1f, 3.4f); t.in.healthy = false; assert(t.start());
+      for (int i = 0; i < 10; ++i) { t.tick(); assert(t.home.active() && t.home.left() == 4.1f); }
+      t.in.healthy = true; t.run(); assert(t.home.done());
+      Rig t2(4.1f, 3.4f); t2.in.healthy = false; assert(t2.start());
+      for (int i = 0; i < 50; ++i) t2.tick();
+      assert(t2.home.active()); t2.tick();
+      assert(t2.home.failed() && std::strcmp(t2.home.reason(), "Floor home stopped: stale feedback or disarmed") == 0);
       Rig u(4.5f, 3.0f); assert(u.start()); u.tick(); u.in.tilt = -4 + 2.1f; u.tick();
       assert(u.home.failed() && std::strcmp(u.home.reason(), "Floor home stopped: body moved") == 0);
       Rig v(4.5f, 3.0f); assert(v.start()); v.tick(); v.in.healthy = false; v.tick();
