@@ -5,22 +5,23 @@
 floor with both arms first. Settings, calibration and trim never rewritten.
 
 **Physical status (Nov 28, carpet, Bluetooth):** actuators mapped
-([map](../FIRMWARE.md#actuator-map-physically-verified-2026-11-28)). Stand-up
-5 of 6 (one startup roll-away, backward fall on v14). Rear-left acceleration
-fixed (symmetric 2/2). A complete v14 lowering is **not yet observed**.
-**Robot is upside down** after trial 3 and needs righting by hand.
+([map](../FIRMWARE.md#actuator-map-physically-verified-2026-11-28)). Natural
+Forward reference: stand-up 3/3. Floor-homed v1 (`8e4e46e`): 0/2, both startup
+roll-aways (Forward 0.05 rad too high). Rear-left acceleration fixed (2/2).
+No complete v14 lowering yet. **Robot is upside down out of camera view**
+after trial 4; flat tilt read −5.8° (was −3.9°): inspect the IMU mount.
+**Do not stand up (radio included) until `codex/floor-home-release` is
+installed.** Stop testing at 23 V resting (last 24.0 V).
 [v14 evidence](../../evidence/balance-lower/handoff-v14-20261128/README.md).
-Stop testing at 23 V resting (last 24.1 V).
 
 **Core2 bridge:** flashed from `8e1ea48` (Core2 v1.1, CH9102 on
 `/dev/cu.usbserial-5A490613411`); connects automatically at MTU 247, 15 ms.
 
 **Next action:**
-1. Right the robot; repeat stand-up + lowering on `8e4e46e`
-   (`scripts/link_standup_trial.py`) until a v14 lowering completes.
-2. Startup roll-away (setpoint offset hits +6° clamp): see the
-   [Sept investigation](../../evidence/balance-recovery/rollaway-20260921/README.md).
-3. Then fast stand-up (CH6) speed/stability, toward a "hop" and drive-away.
+1. Retrieve and inspect the robot (arms, paddles, IMU mount); confirm flat tilt.
+2. Install `codex/floor-home-release` (Forward = arm resting on the floor), then
+   repeat stand-up + lowering with `scripts/link_standup_trial.py`.
+3. Startup roll-away margin; then fast stand-up (CH6) toward a "hop".
 
 **Open findings:** emergency disarm with *unpowered* motors stalls the control
 task 15–19 ms (six CAN stop frames × 2 ms bounded transmit timeout; pre-existing,

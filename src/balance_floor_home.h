@@ -14,8 +14,11 @@ namespace balance_math {
 // The body must be lying flat and still. Each arm moves independently toward
 // the floor ("down" = opposite the calibrated center sign) at a slow speed
 // with a bounded target lead, until its own motor torque shows it pushing on
-// the floor. That arm then holds slightly above the contact point, which
-// becomes its Forward reference. Positions are absolute motor radians.
+// the floor. It then eases back up until it is only resting on the floor;
+// that position becomes its Forward reference, reproducing the unpowered
+// rest the tip-up deltas were tuned from. (v1 used a fixed 0.05 rad backoff:
+// the lever arm finished 0.02-0.03 rad short, capture fell 1-3 deg, and both
+// 2026-11-28 homed stand-ups rolled away.) Positions are absolute radians.
 struct FloorHomeInput {
     float tilt = 0, rate = 0;
     float arm_left = 0, arm_right = 0;
@@ -29,7 +32,10 @@ struct FloorHomeConfig {
     float max_travel = 2.2f;       // rad per arm before "floor not found"
     float contact_torque = .45f;   // Nm pushing into the floor (rest is ~0.1-0.3)
     uint32_t contact_ms = 40;      // sustained, not one noisy sample
-    float backoff = .05f;          // Forward sits this far above the contact
+    float release_speed = .10f;    // rad/s easing off after contact
+    float release_torque = .12f;   // Nm: resting, no longer pushing (rest ~0.1)
+    uint32_t release_ms = 60;
+    float max_release = .15f;      // rad above contact; accept there if still loaded
     float max_abs_tilt = 15.f;     // must be lying (flat reads about -4 deg)
     float max_abs_rate = 20.f;     // deg/s
     float max_lift = 2.f;          // deg of nose rise: pushing without detecting
@@ -88,12 +94,27 @@ public:
         const float torque[2] = {in.torque_left, in.torque_right};
         for (int i = 0; i < 2; ++i) {
             if (_found[i]) continue;
-            const bool pushing = torque[i]*_down[i] >= c.contact_torque;
-            _contact_ms[i] = pushing ? _contact_ms[i] + dt*1000 : 0;
+            const float push = torque[i]*_down[i];
+            if (_contact[i]) {   // ease off until only resting on the floor
+                _release_ms[i] = push <= c.release_torque ? _release_ms[i] + dt*1000 : 0;
+                const float lifted = (_contact_pos[i] - measured[i])*_down[i];
+                if (_release_ms[i] + .01f >= c.release_ms || lifted >= c.max_release) {
+                    _found[i] = true;
+                    _forward[i] = measured[i];
+                    _target[i] = _forward[i];
+                    continue;
+                }
+                const float goal = _contact_pos[i] - _down[i]*c.max_release;
+                const float next = _target[i] + std::max(-c.release_speed*dt,
+                                                         std::min(c.release_speed*dt, goal - _target[i]));
+                _target[i] = std::max(measured[i] - c.max_lead, std::min(measured[i] + c.max_lead, next));
+                continue;
+            }
+            _contact_ms[i] = push >= c.contact_torque ? _contact_ms[i] + dt*1000 : 0;
             if (_contact_ms[i] + .01f >= c.contact_ms) {
-                _found[i] = true;
-                _forward[i] = measured[i] - _down[i]*c.backoff;
-                _target[i] = _forward[i];
+                _contact[i] = true;
+                _contact_pos[i] = measured[i];
+                _target[i] = measured[i];   // stop pressing; release starts next tick
                 continue;
             }
             if ((measured[i] - _start[i])*_down[i] >= c.max_travel)
@@ -107,7 +128,8 @@ public:
 
 private:
     bool _active = false, _done = false, _seen_healthy = false;
-    bool _found[2] = {false, false};
+    bool _found[2] = {false, false}, _contact[2] = {false, false};
+    float _contact_pos[2] = {0, 0}, _release_ms[2] = {0, 0};
     float _down[2] = {0, 0}, _start[2] = {0, 0}, _target[2] = {0, 0}, _forward[2] = {0, 0};
     float _contact_ms[2] = {0, 0};
     float _start_tilt = 0;

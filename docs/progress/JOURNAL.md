@@ -4,6 +4,21 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-28 — Floor-home reference regression; robot out of frame
+
+Trial 4 on `8e4e46e` (robot righted by Austin, arms 0.6 rad up): floor home
+worked, capture 79.7°, startup roll-away at up to 30 rad/s, out of camera
+view toward the desk, fell; upside down, disarmed, 24.0 V
+(`bal_20261129T012400Z_ble_v14c_trial4_rollaway.bal`). Both homed stand-ups
+rolled away; all three natural-reference stand-ups balanced. v1 set Forward
+0.05 rad above the detected push, so the lever (right) arm ended 0.02–0.03 rad
+short and capture fell 1–3°. Also, flat tilt read −5.8° after the trial 3
+crash (−3.9° all day): check the IMU mount. Branch `codex/floor-home-release`
+eases each arm off after contact until it only rests on the floor (<0.12 Nm)
+and uses that as Forward; native tests and `check_project.sh` pass; built,
+**not installed**. Both slots hold v1 floor homing: no stand-ups (radio
+included) until it is replaced. Next: retrieve and inspect the robot.
+
 ## 2026-11-28 — Lowering v14: rear acceleration, handoff settle, floor home
 
 Scope: fix the lowering margin found in the first BLE stand-ups; Austin
