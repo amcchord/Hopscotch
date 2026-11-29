@@ -1100,6 +1100,7 @@ void setup() {
     Serial.println();
     Serial.println("========================================");
     Serial.println("  Hopscotch Robot Controller");
+    Serial.printf("  %s  build %s %s\n", kBuildIdentity, __DATE__, __TIME__);
     Serial.println("========================================");
     Serial.flush();
 
