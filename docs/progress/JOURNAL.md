@@ -4,6 +4,29 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-28 — Stand-up speed, tip-up abort lowering, self-right tool
+
+Austin asked for stand-up speed toward a "hop", and for recovery after he
+righted the robot. Branches `codex/self-right` (merged) and
+`codex/fast-tip-speed`: `709884f` (fast tip 2.2 s / 2.6 rad/s), `78b5d5a`
+(installed app0, `marked_valid`). [Speed evidence](../../evidence/fast-tip-up/speed-20261128/README.md).
+
+- Fast tip-up (CH6) at 2.6 s: balancing 3.25 s after the request, calm.
+  At 2.2 s: one abort 1.5 s in (`fast_tip_feedback_or_RC`, likely a late
+  Bluetooth pilot frame), then a success at 3.27 s with a harder landing
+  (settle 4.5 s, drift 1.28 rad). Both lowered normally afterwards.
+- `78b5d5a`: a pilot lapse under 200 ms no longer fails a fast tip-up in
+  progress; a tip-up fault with the body propped (8–100°) lowers it via
+  ReturningArms at 0.5 rad/s instead of freezing. Not yet exercised.
+- `scripts/link_self_right.py`: arm lever from upside down (CH4 nudge "+"
+  presses the paddles into the floor), slow and monitored; emulator only,
+  **not yet tried on the robot**. Trial script waits for balance idle
+  before recovery/disarm and lowers at normal speed unless `--fast-lower`.
+
+Verification: tip-up tests now follow the trajectory constants;
+`check_project.sh` passed for each image. Production: three BLE installs,
+three fast stand-up trials. Battery 23.65 V. Not pushed.
+
 ## 2026-11-28 — Floor home v2 and a complete v14 cycle
 
 Austin righted the robot. `37fd407` (Forward = arm resting on the floor)

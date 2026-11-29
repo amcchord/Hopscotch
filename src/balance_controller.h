@@ -263,6 +263,7 @@ private:
     bool _floor_homing = false;
     bool _tip_fast_requested = false;
     uint32_t _tip_begin_ms = 0;
+    float _pilot_lapse_ms = 0.0f;
     balance_math::FloorHomeInput floorHomeInput() const;
     void beginTipTrajectory(bool fast_tip);
     float _arm_left_target  = 0.0f;
@@ -312,7 +313,8 @@ private:
     float computeScheduledSetpoint() const;
     void enterTippingUp(bool fast_tip = false);
     void enterBalancing(float current_roll);
-    void enterReturningArms(const char* reason);
+    void enterReturningArms(const char* reason, float speed = 0.0f);
+    void abortTipUp(const char* reason, float tilt);
     void disengage(const char* reason);
     void exitSpeedMode();
     void persistLearnedTrim();

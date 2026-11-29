@@ -72,3 +72,9 @@
   lapse (Bluetooth frames exceed 100 ms in ~0.2 % of samples) aborts only after
   200 ms, inside the 300 ms link failsafe. Reconsider if the link's tail latency
   falls well below 100 ms.
+- **A failed stand-up lowers itself.** A tip-up fault with the body propped
+  on its arms returns them slowly (0.5 rad/s) so the body comes down under
+  control; host scripts wait for balance idle before any disarm. Maneuvers in
+  progress tolerate a 200 ms operator lapse; starting one needs fresh input.
+  Reconsider with a lower-latency link or a dynamic stand-up that never rests
+  on the arms.

@@ -190,6 +190,13 @@ def main() -> int:
                     except LinkError as exc:
                         result["lower_error"] = str(exc)
                         print("lowering problem:", exc, flush=True)
+            # Never disarm while the firmware is still lowering the body on its
+            # arms (ReturningArms after a tip-up fault, or a lowering in progress).
+            try:
+                link.wait_status(lambda s: s.balance_state == 0 and not s.has(F.BALANCE_ACTIVE), 20.0,
+                                 what="balance idle")
+            except Exception as exc:
+                print("balance did not return to idle:", exc, flush=True)
             time.sleep(0.5)
             st = link.status()
             # Only a body resting forward on its arms (an aborted lowering) is
