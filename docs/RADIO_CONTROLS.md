@@ -50,8 +50,12 @@ The screen and the robot label say SA ARM / SA SAFE and SD STAND / SD LAY.
 - **Arming needs SA and SD seen off first** (the rearm lock, also after boot,
   OTA, a link take-over or an RC-source change): the screen says SA+SD OFF.
   Turning SA on with SD already on never stands up: the screen says CYCLE SD.
-- **RC loss** keeps the existing failsafe (balance hard abort, drive emergency
-  stop, arm hold). Posture drops every sequence and needs SD cycled afterwards.
+- **RC loss** keeps the existing failsafe: drive emergency stop and arm hold
+  when not standing; a standing robot stops, holds and after 1 s of loss lays
+  itself down (quick laydown, `BALANCE_SIGNAL_LOSS_*`), and a hop in progress
+  lowers on its arms. Posture drops every sequence and follows the balance
+  state; if the link returns while it is still balancing, SD works as before,
+  otherwise SD must be cycled before the next stand-up.
 - **Radio override of the Bluetooth link** still triggers on any change of
   CH9 or CH10, now SA or SD. Flick either on the GX12 to stop an agent.
 - **Battery**: nothing new starts (stand-up, self-right, macro) while a fresh

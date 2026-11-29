@@ -329,16 +329,23 @@ public:
             return finish(out);
         }
         // While SA is on, balance stays selected; RC loss is the firmware
-        // failsafe's job (hard abort), exactly as with the old CH7 switch.
+        // failsafe's job, exactly as with the old CH7 switch.
         out.balance_enable = true;
         if (!in.rc_ok) {
-            // The firmware failsafe already aborted balance and holds the motors.
-            // Drop every sequence; after the link returns SD must be cycled.
+            // Drop every posture sequence (a standing macro stops injecting
+            // sticks). A standing robot rides the loss through in the balance
+            // controller (stop, hold, then its own quick laydown): follow it
+            // so a short stall resumes normal SD control. Anything that leaves
+            // Balancing during the loss needs SD cycled before a new stand-up.
             stopSequences();
-            if (in.stand) _need_cycle = true;
-            block(Reason::RcLost);
+            if (in.stand && in.balance != 2) _need_cycle = true;
+            if (in.balance == 2) { _reason = Reason::RcLost; set(State::Balancing); }
+            else if (in.balance != 0) { _reason = Reason::RcLost; set(State::LayingDown); }
+            else block(Reason::RcLost);
             return finish(out);
         }
+        if (_reason == Reason::RcLost && (_state == State::Balancing || _state == State::LayingDown))
+            _reason = Reason::None;
         if (in.reset_edges && in.stand) _need_cycle = true;
         if (!in.stand) {
             _need_cycle = false;

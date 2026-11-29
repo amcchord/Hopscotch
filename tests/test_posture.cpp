@@ -25,6 +25,7 @@ struct Robot {
     enum class Hop { Ok, FallFlat, FallBack, Refuse } next_hop = Hop::Ok;
     bool lower_fault = false;          // laydown ends propped on the arms
     bool refuse_always = false;        // the balance controller refuses every start
+    int lost_ticks = 0;                // RC loss: balance rides through, lays down after 3 s
     // arming model
     int arm_ticks = 0, drive_ticks = 0, drive_disarms = 0;
     // lever / lowering kinematics
@@ -82,10 +83,12 @@ struct Robot {
     }
     void balanceModel() {
         const uint32_t now = in.now_ms;
-        if (balance && (!in.master || !in.rc_ok || !out.balance_enable)) {   // hard abort / disengage
+        if (balance && (!in.master || !out.balance_enable)) {   // hard abort / disengage
             if (balance == 2) in.tilt = 0;
             balance = 0; lower_pending = false;
         }
+        lost_ticks = in.rc_ok ? 0 : lost_ticks + 1;
+        if (balance == 2 && lost_ticks >= 150) { balance = 4; phase_ms = now; lower_pending = false; }
         switch (balance) {
         case 0:
             if (out.balance_request && in.arms_armed) {
@@ -333,6 +336,38 @@ static void rcLossDropsSequences() {
     CHECK(r.pc.state() == State::Blocked && r.pc.reason() == Reason::CycleSd && !r.out.arms_own);
 }
 
+static void rcLossWhileStandingFollowsTheRideThrough() {
+    Robot r;
+    r.in.master = true; r.until(State::Flat, 100);
+    r.in.stand = true;
+    CHECK(r.until(State::Balancing, 300) && r.hop_requests == 1);
+    r.run(20);
+    // Short stall: balance keeps standing; SD keeps working once the link returns.
+    r.in.rc_ok = false; r.run(30);
+    CHECK(r.balance == 2 && r.pc.state() == State::Balancing && r.pc.reason() == Reason::RcLost);
+    CHECK(r.out.balance_enable && !r.out.balance_request && r.lay_requests == 0);
+    r.in.rc_ok = true; r.run(5);
+    CHECK(r.pc.state() == State::Balancing && r.pc.reason() == Reason::None);
+    r.in.stand = false; r.step();
+    CHECK(r.pc.state() == State::LayingDown && r.lay_requests == 1);
+    CHECK(r.until(State::Flat, 300) && r.hop_requests == 1);
+    // Long loss: the balance controller lays itself down; standing again needs SD cycled.
+    r.in.stand = true;
+    CHECK(r.until(State::Balancing, 300) && r.hop_requests == 2);
+    r.run(20);
+    r.in.rc_ok = false;
+    r.run(160);
+    CHECK(r.balance == 4 && r.pc.state() == State::LayingDown && r.lay_requests == 1);
+    r.run(100);
+    CHECK(r.balance == 0 && r.pc.state() == State::Blocked && r.pc.reason() == Reason::RcLost);
+    r.in.rc_ok = true; r.run(100);
+    CHECK(r.pc.state() == State::Blocked && r.pc.reason() == Reason::CycleSd && r.hop_requests == 2);
+    r.in.stand = false; r.run(3);
+    CHECK(r.pc.state() == State::Flat);
+    r.in.stand = true;
+    CHECK(r.until(State::Balancing, 300) && r.hop_requests == 3);
+}
+
 static void leverStallGivesUpHoldingThePose() {
     Robot r;
     r.in.master = true; r.until(State::Flat, 100);
@@ -413,6 +448,7 @@ int main() {
     manualProppingIsLeftAlone();
     blockers();
     rcLossDropsSequences();
+    rcLossWhileStandingFollowsTheRideThrough();
     leverStallGivesUpHoldingThePose();
     flatMacros();
     flipOverAndBack();
