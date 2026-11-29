@@ -292,7 +292,8 @@ int main() {
         if(fault==1) r.now+=301;
         if(fault==2) r.in.tilt=91;
         if(fault==3) r.in.rate=66;
-        for(int i=0;i<4 && r.lower.active();++i) r.tick(false);
+        // v14: an unsupported rebound must last 40 ms, one tick more than before.
+        for(int i=0;i<5 && r.lower.active();++i) r.tick(false);
         assert(r.lower.phase()==LowerPhase::Fault);
       } }
     { // Recorded v6 contact: both arms loaded at 30.030 s, then alternately
@@ -325,7 +326,7 @@ int main() {
         r.tick(false);
         assert(r.lower.active());
         assert(r.lower.wheelCommand()<previous);
-        assert(previous-r.lower.wheelCommand()<=.06001f);
+        assert(previous-r.lower.wheelCommand()<=.16001f);   // 8 rad/s^2 x 20 ms (v14)
         previous=r.lower.wheelCommand();
       }
       assert(r.lower.supported() && r.lower.phase()==LowerPhase::Descending);
@@ -452,6 +453,34 @@ int main() {
       assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0);
       Rig b; b.prepare(); b.in.rate=0; b.in.tilt+=1.6f; b.tick();
       assert(b.lower.phase()==LowerPhase::Fault); }
+    { // v14 hop lowering (hybrid22-1, 2026-11-28): the arms were already at
+      // -1.6 rad at commit and met the carpet ~80-100 ms later. With a 100 ms
+      // first-load delay the impact was invisible and the +25 deg/s rebound
+      // aborted as unsupported; it must count as a supported impact.
+      Rig r; r.in.tilt=85.f; r.prepare();
+      r.in.tilt=83.88f; r.in.rate=-7.9f; r.in.arm_left=-1.67f; r.in.arm_right=1.65f;
+      r.in.velocity_left=-2.98f; r.in.velocity_right=3.12f; r.in.torque_left=.33f; r.in.torque_right=.01f;
+      r.in.wheel_left=r.in.wheel_right=3.41f;
+      r.tick(false); assert(r.lower.committed());
+      struct Row { float tilt, rate, al, ar, vl, vr, tl, tr; };
+      const Row rows[] = {
+        {83.63f,-14.7f,-1.71f,1.70f,-1.38f,1.80f, .26f,-.06f},
+        {82.96f,-20.1f,-1.76f,1.76f,-1.20f,1.28f, .11f, .05f},
+        {82.44f,-29.1f,-1.80f,1.79f,-1.34f,1.57f, .08f, .12f},
+        {81.68f,-28.6f,-1.83f,1.82f,-1.07f,1.21f,-.19f,-.01f},
+        {81.41f, -2.8f,-1.84f,1.83f, -.38f, .49f,-.46f, .67f},   // impact, +80 ms
+        {81.64f, 25.5f,-1.85f,1.84f, -.29f, .38f,-.34f, .48f},   // rebound
+        {81.90f, 15.0f,-1.85f,1.84f, -.10f, .20f,-.40f, .45f},
+        {82.00f,  5.0f,-1.85f,1.84f,  .05f,-.05f,-.42f, .44f},
+      };
+      for(const auto& x:rows) {
+        r.in.tilt=x.tilt; r.in.rate=x.rate; r.in.arm_left=x.al; r.in.arm_right=x.ar;
+        r.in.velocity_left=x.vl; r.in.velocity_right=x.vr; r.in.torque_left=x.tl; r.in.torque_right=x.tr;
+        r.in.wheel_left=r.in.wheel_right=r.lower.wheelCommand();
+        r.tick(false);
+        assert(r.lower.active());
+      }
+    }
     { Rig r; r.prepare(); r.in.wheel_left=-6.2f; r.tick();
       assert(r.lower.phase()==LowerPhase::Fault && !r.lower.committed());
       assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0); }

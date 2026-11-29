@@ -422,6 +422,8 @@ void BalanceController::enterTippingUp(bool fast_tip) {
         return;
     }
     _floor_homing = true;
+    _flat_tilt = _tilt_angle;           // lying flat and still (floor home precondition)
+    _flat_tilt_valid = std::isfinite(_flat_tilt);
     _tip_fast_requested = fast_tip;
     _fast_tip_pending = false;
     _fast_tip_run = fast_tip;   // marks the run in telemetry from its first sample
@@ -511,8 +513,21 @@ void BalanceController::enterBalancing(float current_roll) {
     _engage_arm_frac = computeArmFraction();
     // Stored equilibrium trim becomes part of the BASE setpoint so the
     // 3 deg/s base ramp delivers it smoothly -- never as a step.
-    _engage_trim = clampf(_settings ? _settings->settings.balance_trim : 0.0f,
-                          -BALANCE_SP_OFFSET_MAX_DEG, BALANCE_SP_OFFSET_MAX_DEG);
+    float engage_trim = _settings ? _settings->settings.balance_trim : 0.0f;
+    // Fast (hop) stand-ups land with little time to learn: reference the
+    // arms-forward equilibrium to this run's lying-flat reading instead of a
+    // trim learned before the last crash (sensor frame shifts of ~2-4 deg).
+    if (_fast_tip_run && _flat_tilt_valid) {
+        const float flat_trim = _flat_tilt + BALANCE_EQ_ABOVE_FLAT_DEG - BALANCE_SP_CURVE[0].setpoint_deg;
+        const float disagreement = fabsf(flat_trim - engage_trim);
+        if (std::isfinite(flat_trim) && disagreement > BALANCE_FLAT_TRIM_MIN_DIFF_DEG
+            && disagreement <= BALANCE_FLAT_TRIM_MAX_DIFF_DEG) {
+            Serial.printf("[Balance] Trim from flat %.2f: %.2f (stored %.2f)\n", _flat_tilt, flat_trim, engage_trim);
+            engage_trim = flat_trim;
+        }
+    }
+    _flat_tilt_valid = false;   // one measurement per stand-up; never reused by a later engage
+    _engage_trim = clampf(engage_trim, -BALANCE_SP_OFFSET_MAX_DEG, BALANCE_SP_OFFSET_MAX_DEG);
     _engage_capture_shift = clampf(current_roll - (scheduled_sp + _engage_trim),
                                    -BALANCE_CAPTURE_SHIFT_MAX_DEG,
                                    BALANCE_CAPTURE_SHIFT_MAX_DEG);
@@ -2240,6 +2255,8 @@ void BalanceController::dumpLog(Print* sink) {
         else
             out.println("# tip_up=ch6_fast_v1 high_above:0.5 low_or_center:slow latched_at_CH11_accept:1 fast_run_pilot_flag:128");
         if (header.schema_version >= 14)
+            out.println("# fast_tip_trim=stored_unless_flat_disagrees:1 eq_above_flat_deg:90.0 min_diff_deg:1.5 max_diff_deg:6 slow_tip_unchanged:1");
+        if (header.schema_version >= 14)
             out.printf("# fast_tip_trajectory=duration_s:%.2f motor_limit_rad_s:%.2f lead_rad:0.18 legacy_geometric_path:1 quintic_progress:1\n",
                        BALANCE_FAST_TIP_DURATION_S, BALANCE_FAST_TIP_MOTOR_RAD_S);
         else
@@ -2294,6 +2311,8 @@ void BalanceController::dumpLog(Print* sink) {
         out.println("# lowering_rate=roll_rate_uses_fast_tau_s:0.006 while_pilot_phase_nonzero:1 ordinary_balance_filter_unchanged:1");
         if (header.schema_version >= 8)
             out.println("# lowering_limits=target_lead_rad:0.24 lower_rad_s:0.24 retract_rad_s:0.30 wheel_stop_accel_rad_s2:3 wheel_command_abs_rad_s:6 body_abs_rate_dps:65 owner_timeout_ms:100 motor_feedback_ms:100 wheel_wrong_sign_ms:100 wheel_sign_start_ms:150");
+        if (header.schema_version >= 14)
+            out.println("# lowering_wheel_stop=after_both_contacts_rad_s2:8 was:3 first_load_delay_ms:40 was:100 rebound_confirm_ms:40");
         if (header.schema_version >= 14)
             out.println("# lowering_handoff=committed_wheel_abs_rad_s:6 settle_ms:200 settle_wheel_ceiling_rad_s:7.5 settle_overspeed_ms:60 speed_setup:current_limit_then_acc_rad acc_rad_reassert_after_both_rear:1 operator_stale_ms:200 operator_fault:lower_operator_stale prepare_rate_confirm_ms:40");
         if (header.schema_version >= 14)

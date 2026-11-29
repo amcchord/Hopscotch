@@ -263,6 +263,8 @@ private:
     bool _floor_homing = false;
     bool _tip_fast_requested = false;
     uint32_t _tip_begin_ms = 0;
+    float _flat_tilt = 0.0f;          // lying-flat reading at this tip-up's floor home
+    bool _flat_tilt_valid = false;
     float _pilot_lapse_ms = 0.0f;
     balance_math::FloorHomeInput floorHomeInput() const;
     void beginTipTrajectory(bool fast_tip);

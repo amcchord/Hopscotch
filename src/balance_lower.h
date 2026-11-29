@@ -42,7 +42,12 @@ struct LowerConfig {
     float max_target_lead = .24f;
     float contact_torque = .40f;
     float launch_accel = 2.0f, launch_speed = 2.0f; // rear rad/s^2 and rad/s
-    float wheel_stop_accel = 3.f;
+    // v14: 3 -> 8 rad/s^2. 2026-11-28 lowerings: successful catches met the
+    // floor with the rear wheels at 2.6-3.9 rad/s (mean 3.3), failures at
+    // 3.4-5.6 (mean 4.4); at 3 rad/s^2 the coast kept driving the base under
+    // the caught body for ~1.5 s and pushed it back up (rebound 15-33 deg/s
+    // -> lower_wrong_direction / lower_motion_limit, 7 of 16).
+    float wheel_stop_accel = 8.f;
     float forward_drop = 1.f, forward_rate = 2.f, launch_rate = 6.f;
     float calm_wheel = .65f, calm_rate = 4, calm_error = 2;
     float descent_rate = 12, abort_rate = 65, abort_wheel = 6;
@@ -59,6 +64,13 @@ struct LowerConfig {
     // inside the 300 ms link-loss failsafe that hard-aborts balance anyway.
     uint32_t operator_stale_ms = 200;
     uint32_t prepare_rate_ms = 40;   // two 50 Hz ticks beyond the preparation rate limits
+    // v14: 100 -> 40 ms. After a hop the arms are already at -1.60 rad and
+    // moving at 3.3 rad/s at commit, so they meet the floor ~100 ms later;
+    // 5 of 6 hybrid22 lowerings saw that impact inside the blind window and
+    // aborted on the rebound as unsupported. Load still needs arm > 1.5 rad,
+    // >= 0.4 Nm and a decelerating fall.
+    uint32_t first_load_delay_ms = 40;
+    uint32_t rebound_confirm_ms = 40;   // unsupported catch rebound must last two ticks
     float flat_angle = 5, flat_rate = 5;
     uint32_t calm_ms = 500, contact_ms = 80, flat_ms = 600;
     uint32_t stop_timeout_ms = 14000, prepare_timeout_ms = 2000;
@@ -221,7 +233,7 @@ public:
                     enter(LowerPhase::Catching, now);
                 else if (elapsed > c.launch_timeout_ms) { fail("lower_no_forward_fall"); break; }
             }
-            const bool seek_load = _catch_started && now - _catch_start_ms >= 100
+            const bool seek_load = _catch_started && now - _catch_start_ms >= c.first_load_delay_ms
                 && (_left_touched || _right_touched
                     || (_peak_fall_rate < -c.forward_rate && in.rate > _peak_fall_rate+1.f
                         && in.tilt < _prepare_tilt-c.forward_drop*.5f)); // reject free-arm inertia
@@ -271,7 +283,11 @@ public:
                 _wheel_command = toward(_wheel_command, 0, c.wheel_stop_accel*dt);
             const bool settling_impact = recent_support && now - _impact_ms <= c.impact_settle_ms
                 && _peak_fall_rate < -c.forward_rate && in.tilt < _launch_tilt-c.forward_drop*.5f;
-            if (in.tilt > _launch_tilt + 2 || (in.rate > 12 && !settling_impact)) {
+            // v14: the impact's own bounce (2026-11-28: -46, -22, -2, +8, +12.2
+            // deg/s on the 6 ms filter) must persist 40 ms before it counts as
+            // an unsupported rebound; backward tilt still aborts at once.
+            _rebound_ms = (in.rate > 12 && !settling_impact) ? _rebound_ms+dt*1000 : 0;
+            if (in.tilt > _launch_tilt + 2 || _rebound_ms+.01f >= c.rebound_confirm_ms) {
                 fail("lower_wrong_direction"); break;
             }
             if (_left_touched || _right_touched) {
@@ -384,7 +400,7 @@ private:
     float _return_blend = 0;
     bool _committed = false, _supported = false, _left_touched = false, _right_touched = false, _catch_started = false;
     float _left = 0, _right = 0, _sign_left = 0, _sign_right = 0, _wheel_command = 0;
-    float _wheel_opposite_ms = 0, _wheel_over_ms = 0, _operator_stale_ms = 0, _prepare_rate_ms = 0;
+    float _wheel_opposite_ms = 0, _wheel_over_ms = 0, _operator_stale_ms = 0, _prepare_rate_ms = 0, _rebound_ms = 0;
     float _confirm_ms = 0, _progress_tilt = 0, _support_lost_ms = 0;
     float _prepare_tilt = 0, _launch_tilt = 0, _peak_fall_rate = 0;
     float _touch_left = 0, _touch_right = 0, _impact_min_tilt = 0;

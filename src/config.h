@@ -177,6 +177,18 @@ static constexpr uint8_t  CH_FAST_TIP_UP = 5; // physical CH6, independent of le
 static constexpr float    BALANCE_FAST_TIP_DURATION_S = 2.2f;
 static constexpr float    BALANCE_FAST_TIP_MOTOR_RAD_S = 2.6f;
 static constexpr float    BALANCE_FAST_TIP_LEAD_RAD = 0.18f;
+// Hop landing reference (2026-11-28): across 9 Bluetooth runs the settled
+// arms-forward balance angle was the lying-flat reading + 89.99 deg (sd 0.22)
+// through ~2-4 deg sensor-frame shifts after crashes/reboots, while the stored
+// trim missed by up to 1.9 deg (sd 0.92) and the capture angle by sd 0.73.
+static constexpr float    BALANCE_EQ_ABOVE_FLAT_DEG     = 90.0f;
+static constexpr float    BALANCE_FLAT_TRIM_MAX_DIFF_DEG = 6.0f;   // larger: suspect slope, keep stored trim
+// The lying-flat reading also carries floor slope: over 14 hops the robot
+// crept across the carpet and "flat" drifted -4.0 -> -3.1 deg while the
+// equilibrium held at 85.5 (landing error grew 0.5 -> 2.4 deg). The learned
+// stored trim tracked within 0.1 deg when nothing had crashed. Use the flat
+// estimate only when it disagrees by more than this (a sensor-frame shift).
+static constexpr float    BALANCE_FLAT_TRIM_MIN_DIFF_DEG = 1.5f;
 static constexpr float    BALANCE_TIP_ABORT_LOWER_MIN_DEG = 8.0f;   // propped above this: lower on the arms
 static constexpr float    BALANCE_TIP_ABORT_RETURN_SPEED = 0.5f;    // rad/s arm return after a tip-up fault
 static constexpr float    BALANCE_PILOT_LAPSE_MS = 200.0f;          // operator lapse tolerated mid-maneuver
