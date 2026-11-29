@@ -426,7 +426,7 @@ static constexpr float BALANCE_RECOIL_MULTIPLIER = 2.0f;
 static constexpr float BALANCE_PILOT_DEADBAND = 0.06f;
 static constexpr float BALANCE_PILOT_MAX_VEL = 20.0f;
 static constexpr float BALANCE_PILOT_MAX_TURN = 4.5f;
-static constexpr float BALANCE_PILOT_ACCEL = 6.0f;
+static constexpr float BALANCE_PILOT_ACCEL = 10.0f;   // was 6 (2026-11-28: ~2.4 deg lean at 6; pause at 5 deg)
 static constexpr float BALANCE_PILOT_DECEL = 8.0f;
 // Faster braking while moving quickly; taper back to the proven rate near rest.
 static constexpr float BALANCE_PILOT_FAST_DECEL = 20.0f;

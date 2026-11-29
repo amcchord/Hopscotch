@@ -2,6 +2,7 @@
 #include "balance_drive.h"
 #include "balance_telemetry.h"
 #include "config.h"
+#include <algorithm>
 #include <cassert>
 #include <iostream>
 #include <random>
@@ -194,7 +195,7 @@ int main() {
         const float v=p.velocity(),y=p.turn();
         p.update(i%317!=0,false,input(rng),input(rng),.02f,config);
         assert(std::fabs(p.velocity())<=config.max_velocity+.00001f && std::fabs(p.turn())<=config.max_turn+.00001f);
-        assert(std::fabs(p.velocity()-v)<=config.deceleration*.02f+.00001f);
+        assert(std::fabs(p.velocity()-v)<=std::max({config.acceleration,config.deceleration,config.fast_deceleration})*.02f+.00001f);
         assert(std::fabs(p.turn()-y)<=config.turn_acceleration*.02f+.00001f);
         assert(std::fabs(p.armAssist())<=config.arm_limit+.000001f);
     }
