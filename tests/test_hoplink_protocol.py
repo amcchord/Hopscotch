@@ -65,7 +65,9 @@ class PurePythonTests(unittest.TestCase):
         self.assertEqual(back.motors[2]["torque"], 0.5)
         self.assertEqual(back.end_reason, "x" * 23)   # NUL-terminated fixed field
         self.assertTrue(back.has(p.StatusFlag.DRIVE_ARMED))
-        self.assertEqual(back.to_dict()["motors"][0]["role"], "front_left")
+        roles = [m["role"] for m in back.to_dict()["motors"]]
+        # firmware MotorRole order (src/motor_manager.h), not front/back left/right
+        self.assertEqual(roles, ["front_right", "back_right", "back_left", "front_left", "arm_left", "arm_right"])
 
     def test_short_payload_zero_extends(self):
         cfg = p.StreamCfg.unpack(bytes([5, 1]))

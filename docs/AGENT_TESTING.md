@@ -113,6 +113,13 @@ with RobotLink(PORT) as link:
     print(path, link.last_transfer["sample_count"], "samples;", link.stats.as_dict())
 ```
 
+Ready-made versions (each records camera video, telemetry JSONL and the saved run):
+
+```sh
+.venv/bin/python scripts/link_map_actuators.py output/<dir>   # ~10% drive pulses, slow ±0.15 rad arm nudges, self-limiting
+.venv/bin/python scripts/link_standup_trial.py standup-N --hold 20   # normal stand-up, hands-off hold, supported lowering
+```
+
 Useful pieces:
 
 - `link.status()` → `protocol.Status` (`.to_dict()` names flags, motors, state).

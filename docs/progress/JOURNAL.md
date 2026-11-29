@@ -4,6 +4,47 @@ Older session records are preserved in the
 [September archive](../archive/2026-09/JOURNAL.md). Read only the newest entry
 for startup context; detailed investigations remain linked from CURRENT.
 
+## 2026-11-28 — Actuator map and first Bluetooth stand-ups (carpet)
+
+Scope: authorized by Austin — gentle motion over the Bluetooth link to map the
+actuators, then stand up and balance. Austin lowered the GX12 arm switches and
+kept the radio on as override; no spotter (camera only). Installed `cebe0ad`
+(app1), unchanged. Branch `codex/actuator-map` (root checkout).
+
+- Pre-existing saved run downloaded first: sha256 `655c4d2f…`, the run already
+  verified earlier today.
+- Mapping (`scripts/link_map_actuators.py`, video + snapshots): drive-only ±10 %
+  throttle/steer pulses (~1.3 rad/s, 0.8 s), then arms-only CH4 nudges ±0.15 rad
+  at slow speed. Throttle `+` moves toward the paddles (front); steering `+`
+  turns right with 30/40 forward; nudge `+` raises both paddles, `−` presses
+  them and lifts the nose 3.7° while only 20/30 roll. Tip-up video: arm 1
+  (cream paddle) swings over, arm 2 (red) levers the body. Map in
+  [FIRMWARE](../FIRMWARE.md#actuator-map-physically-verified-2026-11-28).
+- **Host bug fixed:** `hoptools/link/protocol.py` `MOTOR_ROLES` labelled
+  Status motors front_left/front_right/back_left/back_right, but the firmware
+  sends `MotorRole` order FrontRight(10)/BackRight(20)/BackLeft(30)/FrontLeft(40).
+  `hop link status` and JSONL role names before this fix are wrong for wheels;
+  IDs were always right.
+- Stand-up 1 (`bal_20261129T003734Z_ble_standup1_lowered.bal`, sha256
+  `bdb8d841…`): normal speed, balancing at 8.8 s, settled 85.7°, 99.9 % within
+  2° (RMS 0.39°), no saturation, drift max 3.2 rad; `lower_complete`.
+- Stand-up 2 (`…003920Z_ble_standup2_lower_abort.bal`, `1e68d33b…`): balancing
+  at 8.9 s, 31 s hands-off (RMS 0.17°); lowering failed 20 ms after commit,
+  `lower_motion_limit`: rear-right wheel 6.08 rad/s > `abort_wheel` 6 (run 1
+  peaked 5.70). Dropped from ~83° onto the arms, landed flat; all motors healthy.
+  During forward-preparing the rear-left wheel lags its command (RMS 1.2–1.3 vs
+  0.2–0.3 rad/s right); while balancing both track equally (≤0.18).
+- Front wheels held ≤0.15 rad/s while balancing; rear 20/30 peaked 4.4/3.2.
+
+Verification: protocol unit tests; emulator dry runs of both scripts; camera
+sync of stand-up 1 (`output/camera/20261129T003734Z_standup-1`, private).
+`telemetry/` regenerated (146 runs, `validate-dataset` OK).
+`./scripts/check_project.sh` passed (130 Python tests, both firmware builds;
+`output/check_project_actuator_map.log`). Production: robot motion only (arm/drive
+pulses, two stand-ups); no firmware, settings, calibration or trim writes. Next:
+fix lowering margin (wheel-limit during commit / left-rear lag), then standing
+drive trials.
+
 ## 2026-11-28 — Test-area camera tools (UniFi Protect "Project Camera")
 
 Scope: let agents see the test floor while commanding the robot and align
