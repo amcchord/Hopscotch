@@ -16,11 +16,14 @@ After a crash, reboot before standing up. Stop at 22 V resting (last ~22.6 V).
 **Core2 bridge:** flashed from `8e1ea48` (Core2 v1.1, CH9102 on
 `/dev/cu.usbserial-5A490613411`); connects automatically at MTU 247, 15 ms.
 
-**Next action:**
-1. Charge the battery (~22.6 V; stop at 22 V).
-2. Drive while standing after a hop (~10 % stick), then hop → drive → quick
-   laydown as one routine; more quick-laydown repetitions for a success rate.
-3. Self-right into balance (lever holds the body near vertical for seconds).
+**Next action:** (robot off, battery charging)
+1. Install `codex/standing-drive` (standing drive tolerates 200 ms link lapses).
+2. Drive ladder with `scripts/link_drive_trial.py`: `--stick` 0.15 → 0.3 →
+   0.5 → 0.75 → 1.0; advance while max error < 5° (pilot pause), no inner
+   saturation and tracking holds. Then raise `BALANCE_PILOT_ACCEL` (6 rad/s²)
+   and arm assist for aggressive starts/stops.
+3. Arm motion while standing: operator CH4 → center-axis arm offset with the
+   equilibrium schedule compensating (not yet implemented).
 
 **Open findings:** emergency disarm with *unpowered* motors stalls the control
 task 15–19 ms (six CAN stop frames × 2 ms bounded transmit timeout; pre-existing,
