@@ -42,11 +42,14 @@ F = P.StatusFlag
 
 def pattern(kinds: list[str], stick: float, seg: float) -> list[tuple[str, float, float, float]]:
     out = [("neutral", 0.0, 0.0, 1.0)]
+    # A hard stop can exceed the 5 deg pilot pause: braking (~1.3 s from 15 rad/s),
+    # the 1 s settled handoff and the 400 ms ready dwell must fit before new input.
+    rest = max(2.5, seg, 1.5 + 2.5 * stick)
     for kind in kinds:
         if kind == "fwd":
-            out += [("forward", stick, 0.0, seg), ("neutral", 0.0, 0.0, max(2.5, seg))]
+            out += [("forward", stick, 0.0, seg), ("neutral", 0.0, 0.0, rest)]
         elif kind == "back":
-            out += [("back", -stick, 0.0, seg), ("neutral", 0.0, 0.0, max(2.5, seg))]
+            out += [("back", -stick, 0.0, seg), ("neutral", 0.0, 0.0, rest)]
         elif kind == "turn":
             out += [("turn_right", 0.0, stick, seg * 0.7), ("neutral", 0.0, 0.0, seg * 0.7),
                     ("turn_left", 0.0, -stick, seg * 0.7), ("neutral", 0.0, 0.0, seg)]

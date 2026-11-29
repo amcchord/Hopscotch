@@ -452,6 +452,12 @@ static constexpr float BALANCE_PILOT_BRAKE_FULL_SPEED = 8.0f;
 static constexpr float BALANCE_PILOT_TURN_ACCEL = 18.0f;
 static constexpr float BALANCE_PILOT_VEL_KP_LOW = 1.0f; // historical v2 helper only
 static constexpr float BALANCE_PILOT_READY_MS = 400.0f;
+// Stopped reference + settled (|wheel| < 1 rad/s, |rate| < 10 deg/s, error
+// < 2 deg) this long ends drive mode even without the strict calm (2026-11-29).
+static constexpr float BALANCE_PILOT_STOP_FORCE_MS = 1000.0f;
+static constexpr float BALANCE_PILOT_SETTLED_SPEED = 1.0f;
+static constexpr float BALANCE_PILOT_SETTLED_RATE = 10.0f;
+static constexpr float BALANCE_PILOT_SETTLED_ERR = 2.0f;
 static constexpr float BALANCE_PILOT_STOP_MS = 400.0f;
 static constexpr uint32_t BALANCE_PILOT_RC_FRESH_MS = 100;
 static constexpr float BALANCE_PILOT_STOP_SPEED = 0.30f;

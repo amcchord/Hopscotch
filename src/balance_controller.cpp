@@ -1479,7 +1479,8 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
             BALANCE_PILOT_READY_MS, BALANCE_PILOT_STOP_MS,
             BALANCE_PILOT_ARM_GAIN, BALANCE_PILOT_ARM_LIMIT, BALANCE_PILOT_ARM_TAU,
             BALANCE_PILOT_FAST_DECEL, BALANCE_PILOT_BRAKE_START_SPEED,
-            BALANCE_PILOT_BRAKE_FULL_SPEED, BALANCE_PILOT_ARM_BRAKE_LIMIT
+            BALANCE_PILOT_BRAKE_FULL_SPEED, BALANCE_PILOT_ARM_BRAKE_LIMIT,
+            BALANCE_PILOT_STOP_FORCE_MS
         };
         _pilot_input_valid = pilot_valid;   // logged raw: lapses stay visible
         // Standing drive tolerates the same short operator lapse as maneuvers
@@ -1495,7 +1496,11 @@ void BalanceController::update(float roll_deg, float roll_rate_dps,
             && fabsf(differential_velocity) < BALANCE_PILOT_STOP_TURN;
         const bool pilot_was_ready = _pilot.ready();
         const bool pilot_was_moving = _pilot.moving();
-        _pilot.update(pilot_allowed, pilot_calm, pilot_forward, pilot_turn, dt, pilot_config);
+        const bool pilot_settled = _ramp_complete && recovery_feedback_fresh && !recovering
+            && fabsf(_filtered_wheel_vel) < BALANCE_PILOT_SETTLED_SPEED
+            && fabsf(differential_velocity) < BALANCE_PILOT_SETTLED_SPEED * .5f
+            && fabsf(rate) < BALANCE_PILOT_SETTLED_RATE && eff_err < BALANCE_PILOT_SETTLED_ERR;
+        _pilot.update(pilot_allowed, pilot_calm, pilot_forward, pilot_turn, dt, pilot_config, pilot_settled);
         if (_lowering.active()) _pilot.handoffStoppedForLowering();
         _pilot_velocity_ff = _pilot.moving() ? _pilot.velocity() : 0;
         _pilot_measured_vel = _filtered_wheel_vel;
@@ -2455,6 +2460,9 @@ void BalanceController::dumpLog(Print* sink) {
                 out.printf("# signal_loss=standing_stop_hold_then_fast_lower lower_after_ms:%g settled_ms:%g settled_err_deg:%g settled_rate_dps:%g settled_needs_zero_request:1 force_after_ms:%g lowering_ignores_operator_stale:1 link_revoke_after_idle:1\n",
                            BALANCE_SIGNAL_LOSS_LOWER_MS, BALANCE_SIGNAL_LOSS_CALM_MS,
                            BALANCE_SIGNAL_LOSS_CALM_ERR, BALANCE_SIGNAL_LOSS_CALM_RATE, BALANCE_SIGNAL_LOSS_FORCE_MS);
+                out.printf("# standing_drive_stop=calm_ms:%g force_after_settled_ms:%g settled_wheel_rad_s:%g settled_rate_dps:%g settled_err_deg:%g\n",
+                           BALANCE_PILOT_STOP_MS, BALANCE_PILOT_STOP_FORCE_MS, BALANCE_PILOT_SETTLED_SPEED,
+                           BALANCE_PILOT_SETTLED_RATE, BALANCE_PILOT_SETTLED_ERR);
 #if BALANCE_LOWER_PRECOMMIT_CANCEL_V16
                 out.printf("# lowering_cancel=v16 precommit_faults_return_arms:1 cancel_phase:6 cancel_speed_rad_s:%g cancel_timeout_ms:%u cooldown_ms:%u marker_at_cancel_end:1 signal_loss_force_restarts:1\n",
                            balance_math::LowerConfig{}.cancel_speed,
