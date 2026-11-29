@@ -6,10 +6,10 @@ hold hands-off for --hold seconds (sticks centred) -> supported lowering ->
 disarm -> wait for the saved run -> download .bal into the camera directory.
 
 usage: scripts/link_standup_trial.py LABEL [--hold 20] [--fast] [--no-lower] [--port P]
-                                      [--min-volts 23.0]
+                                      [--min-volts 22.0]
 
 Battery: refuses to start at or below --min-volts (Austin: stop testing at
-23 V) and reports the resting voltage after the run.
+22 V, raised from 23 V on 2026-11-28) and reports the resting voltage after the run.
 
 Never disarms a robot that is propped on its arms (an aborted lowering left
 it at ~58 deg; disarming then dropped it flat and left the arms 0.2 rad off
@@ -122,7 +122,7 @@ def main() -> int:
     ap.add_argument("--fast-lower", action="store_true", help="also CH6 HIGH at the lowering request")
     ap.add_argument("--no-lower", action="store_true", help="end by disarm (drops) instead of lowering")
     ap.add_argument("--port", default=None)
-    ap.add_argument("--min-volts", type=float, default=23.0)
+    ap.add_argument("--min-volts", type=float, default=22.0)
     args = ap.parse_args()
 
     cam = ProjectCamera()

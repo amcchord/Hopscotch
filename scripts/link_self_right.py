@@ -11,7 +11,7 @@ body tips onto its wheels. The arms then return toward their armed position.
 Arms only (drive stays disarmed so the wheels can roll on landing), slow arm
 speed (CH5 low), nudge ramped at --rate rad/s and slowed near vertical.
 Stops: body rate > 90 deg/s (pause), arm stall (> --stall-nm for 0.5 s), body
-rolling further over (> 215 deg), nudge limit, battery <= 23 V at start.
+rolling further over (> 215 deg), nudge limit, battery <= 22 V at start.
 Every run records camera video and telemetry like link_standup_trial.py.
 
 --to-back does the reverse on purpose (Austin, 2026-11-28: "use the arms to
@@ -67,7 +67,7 @@ def main() -> int:
     ap.add_argument("--near-rate", type=float, default=0.08, help="nudge ramp rad/s near vertical")
     ap.add_argument("--max-rad", type=float, default=2.8)
     ap.add_argument("--stall-nm", type=float, default=3.5)
-    ap.add_argument("--min-volts", type=float, default=23.0)
+    ap.add_argument("--min-volts", type=float, default=22.0)
     ap.add_argument("--port", default=None)
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--no-camera", action="store_true")
