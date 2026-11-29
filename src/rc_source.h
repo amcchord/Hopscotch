@@ -103,6 +103,10 @@ struct Inputs {
     bool link_drive_sw = false, link_arms_sw = false;     // switches in the latest link frame
     bool take_request = false, release_request = false;
     bool disarm_request = false;  // any web/link/USB disarm serviced this tick
+    // Balance is riding through a signal loss (stop, hold, lay down): a
+    // staleness/disconnect revoke waits until it is idle. Explicit release,
+    // disarm and radio override still revoke at once.
+    bool defer_link_loss = false;
 };
 
 struct Outputs {
@@ -127,6 +131,16 @@ public:
                 revoke = RcReason::RevokedDisconnect;   // disconnect, de-auth or a new session
             else if (!in.link_frame_valid || in.link_frame_age_ms > hoplink::RC_REVOKE_MS) revoke = RcReason::RevokedTimeout;
             else if (radioOverride(in)) revoke = RcReason::RevokedRadioOverride;
+            if (revoke != RcReason::None && in.defer_link_loss
+                && (revoke == RcReason::RevokedTimeout || revoke == RcReason::RevokedDisconnect)) {
+                // An operator moving a radio arm switch still takes over at once.
+                if (radioOverride(in)) revoke = RcReason::RevokedRadioOverride;
+                else {
+                    _pending = revoke;   // the link counts as down meanwhile (see revokePending)
+                    return out;
+                }
+            }
+            _pending = RcReason::None;
             if (revoke != RcReason::None) {
                 _source = RcSource::Radio;
                 _baseline_valid = false;
@@ -163,6 +177,9 @@ public:
     }
     RcSource source() const { return _source; }
     RcReason reason() const { return _reason; }
+    // A deferred revoke: the link must be treated as down (no pilot input from
+    // a stale or new session) until the revoke runs.
+    bool revokePending() const { return _pending != RcReason::None; }
 
 private:
     // Any observed change of a radio arm switch while the radio is linked
@@ -178,7 +195,7 @@ private:
         return in.radio_drive_sw != _baseline_drive || in.radio_arms_sw != _baseline_arms;
     }
     RcSource _source = RcSource::Radio;
-    RcReason _reason = RcReason::None;
+    RcReason _reason = RcReason::None, _pending = RcReason::None;
     uint32_t _session = 0;
     bool _baseline_valid = false, _baseline_drive = false, _baseline_arms = false;
 };

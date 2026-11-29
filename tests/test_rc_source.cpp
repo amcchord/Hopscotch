@@ -214,10 +214,74 @@ static void testMailbox() {
     CHECK(normalize(hoplink::CRSF_MID) == 0.0f && normalize(hoplink::CRSF_MAX) == 1.0f && normalize(0) == -1.0f);
 }
 
+// Signal loss while balancing: a staleness/disconnect revoke waits until the
+// robot has laid itself down; the link counts as down meanwhile. Explicit
+// release, disarm and radio override still revoke at once.
+static void testDeferredLinkLoss() {
+    Inputs base = eligible();
+    base.all_disarmed = false; base.idle = false; base.defer_link_loss = true;
+    for (int variant = 0; variant < 3; ++variant) {
+        Arbiter a = granted();
+        Inputs in = base;
+        if (variant == 0) in.link_frame_age_ms = hoplink::RC_REVOKE_MS + 1;
+        else if (variant == 1) in.link_frame_valid = false;
+        else in.link_session = 7;                               // reconnect, new session
+        for (int tick = 0; tick < 200; ++tick) {                // 4 s of laydown at 50 Hz
+            const Outputs out = a.update(in);
+            CHECK(!out.changed && !out.force_disarm && !out.report);
+            CHECK(a.source() == RcSource::Link && a.revokePending());
+        }
+        in.take_request = true;                                 // no re-grant while pending
+        CHECK(!a.update(in).report && a.revokePending());
+        in.take_request = false;
+        in.defer_link_loss = false;                             // balance idle: revoke now
+        const Outputs out = a.update(in);
+        CHECK(a.source() == RcSource::Radio && out.changed && out.force_disarm && out.report);
+        CHECK(out.reason == (variant == 2 ? RcReason::RevokedDisconnect : RcReason::RevokedTimeout));
+        CHECK(!a.revokePending());
+    }
+    // Frames resume within the same session: nothing to revoke, link is live again.
+    Arbiter r = granted();
+    Inputs in = base;
+    in.link_frame_age_ms = hoplink::RC_REVOKE_MS + 1;
+    CHECK(!r.update(in).changed && r.revokePending());
+    in.link_frame_age_ms = 20;
+    const Outputs live = r.update(in);
+    CHECK(!live.changed && !live.force_disarm && r.source() == RcSource::Link && !r.revokePending());
+    // Explicit requests are never deferred.
+    for (int variant = 0; variant < 2; ++variant) {
+        Arbiter e = granted();
+        Inputs x = base;
+        x.link_frame_age_ms = hoplink::RC_REVOKE_MS + 1;
+        CHECK(!e.update(x).changed && e.revokePending());
+        if (variant == 0) x.disarm_request = true; else x.release_request = true;
+        const Outputs out = e.update(x);
+        CHECK(e.source() == RcSource::Radio && out.changed && out.force_disarm && !e.revokePending());
+        CHECK(out.reason == (variant == 0 ? RcReason::RevokedDisarm : RcReason::Released));
+    }
+    // A radio arm-switch change overrides a pending loss immediately.
+    Inputs radio = eligible();
+    radio.radio_link_up = true;
+    Arbiter o = granted(radio);
+    radio.all_disarmed = false; radio.idle = false; radio.defer_link_loss = true;
+    radio.link_frame_age_ms = hoplink::RC_REVOKE_MS + 1;
+    CHECK(!o.update(radio).changed && o.revokePending());       // baseline: switches low
+    radio.radio_arms_sw = true;
+    const Outputs ov = o.update(radio);
+    CHECK(o.source() == RcSource::Radio && ov.force_disarm && ov.reason == RcReason::RevokedRadioOverride);
+    // Without deferral (idle, or nothing balancing) the old immediate revoke holds.
+    Arbiter n = granted();
+    Inputs now = base;
+    now.defer_link_loss = false;
+    now.link_frame_age_ms = hoplink::RC_REVOKE_MS + 1;
+    CHECK(n.update(now).force_disarm && !n.revokePending());
+}
+
 int main() {
     testDenials();
     testRevocations();
     testRadioOverride();
+    testDeferredLinkLoss();
     testMailbox();
     printf("rc_source tests passed\n");
     return 0;

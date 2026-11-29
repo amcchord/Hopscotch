@@ -74,6 +74,10 @@ public:
 
     void forceEngage();
     void hardAbort(const char* reason);
+    // Global signal loss (link or CRSF down): true when balance keeps control
+    // and finishes safely by itself (hold, then quick laydown; a tip-up lowers
+    // on its arms). False: the caller hard-aborts as before.
+    bool ridesThroughSignalLoss();
 
     float getTiltAngle() const { return _tilt_angle; }
     float getGyroRate() const { return _gyro_rate; }

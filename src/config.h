@@ -423,6 +423,9 @@ static constexpr float BALANCE_RECOIL_BLEND_MS = 120.0f;
 static constexpr float BALANCE_RECOIL_MULTIPLIER = 2.0f;
 
 // Standing drive v3: speed requests use an acceleration controller after settling.
+// Signal loss while standing (2026-11-28): the pilot ramps the request to
+// zero and balance holds; still no fresh input after this long -> quick laydown.
+static constexpr float BALANCE_SIGNAL_LOSS_LOWER_MS = 1000.0f;
 static constexpr float BALANCE_PILOT_DEADBAND = 0.06f;
 static constexpr float BALANCE_PILOT_MAX_VEL = 20.0f;
 static constexpr float BALANCE_PILOT_MAX_TURN = 4.5f;

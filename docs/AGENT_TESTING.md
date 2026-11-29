@@ -55,10 +55,13 @@ command `link.conn.bridge_command({"cmd": "sim", "radio_link": 1,
   then latches: the bridge refuses `RcTake` (bridge `error` event) until a
   person presses B on the Core2, so an agent cannot immediately retake control.
 - **Freshness.** The transmitter sends 50 Hz. A frame older than 300 ms is
-  "link down" and triggers the normal RC-loss failsafe (balance hard abort,
-  drive emergency stop, arm hold); standing drive also needs frames ≤100 ms
-  old. After 1 s stale (or BLE disconnect) control is revoked and all motors
-  disarmed. A hung or killed script therefore fails safe within 0.3–1 s.
+  "link down" and triggers the normal RC-loss failsafe (drive emergency stop,
+  arm hold); standing drive also needs frames ≤100 ms old. A balancing robot
+  instead stops and holds, and after 1 s without fresh input lays itself down
+  (quick laydown); a tip-up lowers on its arms. After 1 s stale (or BLE
+  disconnect) control is revoked and all motors disarmed — once balance is
+  idle. A hung or killed script therefore fails safe: idle within 0.3–1 s,
+  standing within about 4 s. `scripts/link_signal_loss_trial.py` exercises it.
 - **Release disarms.** Leaving `with VirtualTransmitter(...)` for any reason
   (normal exit, exception, Ctrl-C, interpreter exit) stops the frames, then
   sends `RcRelease` and `Disarm`. If the robot is balancing, that is a hard

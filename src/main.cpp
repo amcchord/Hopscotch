@@ -987,6 +987,7 @@ static void updateRcSource(uint32_t now) {
     in.take_request = mailbox.takeRequested();
     in.release_request = mailbox.releaseRequested();
     in.disarm_request = linkRevokeOnDisarm;
+    in.defer_link_loss = balanceCtrl.isActive();   // revoke after the laydown, not mid-air
     linkRevokeOnDisarm = false;
     const auto rc = rcArbiter.update(in);
     if (rc.report) mailbox.publishState(rc.source, rc.reason);
@@ -1006,7 +1007,8 @@ static void updateRcSource(uint32_t now) {
 }
 
 static bool rcActiveLinkUp() {
-    return rcUseLink ? rcLinkAgeMs <= hoplink::RC_FRAME_TIMEOUT_MS : crsfRx.isLinkUp();
+    return rcUseLink ? !rcArbiter.revokePending() && rcLinkAgeMs <= hoplink::RC_FRAME_TIMEOUT_MS
+                     : crsfRx.isLinkUp();
 }
 static uint32_t rcActiveAgeMs() {
     return rcUseLink ? rcLinkAgeMs : crsfRx.timeSinceLastFrame();
@@ -1697,8 +1699,11 @@ static void controlTick() {
             prevArmArmSwitch = armSwNow;
         }
 
-        // 5. Signal loss failsafe (skip in sim mode -- sim provides its own input)
-        if (!simEnabled && !rcUp) {
+        // 5. Signal loss failsafe (skip in sim mode -- sim provides its own input).
+        // Standing: balance stops, holds, then lays down by itself (2026-11-28).
+        const bool rideThrough = !simEnabled && !rcUp && balanceCtrl.isActive()
+                                 && balanceCtrl.ridesThroughSignalLoss();
+        if (!simEnabled && !rcUp && !rideThrough) {
             if (balanceCtrl.isActive()) {
                 balanceCtrl.hardAbort(rcUseLink ? "link RC loss" : "CRSF link loss");
             }
