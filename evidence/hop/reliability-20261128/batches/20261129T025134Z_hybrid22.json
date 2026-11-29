@@ -1,0 +1,250 @@
+{
+ "label": "hybrid22",
+ "fast": true,
+ "hold": 8.0,
+ "trials": [
+  {
+   "n": 1,
+   "label": "hybrid22-1",
+   "start_volts": 22.913246154785156,
+   "trial": {
+    "label": "hybrid22-1",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.91,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025135Z_hybrid22-1",
+    "stand_up_s": 3.7,
+    "held_s": 8.1,
+    "forward_ref": [
+     3.912,
+     3.567
+    ],
+    "lowered": true,
+    "recovery": {
+     "start_tilt": 82.41,
+     "nudge_rad": 1.846,
+     "end_tilt": -3.16,
+     "flat": true
+    },
+    "end_reason": "lower_wrong_direction",
+    "end_volts": 22.91,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025135Z_hybrid22-1/run.bal",
+    "samples": 614
+   },
+   "samples": 614,
+   "t_balancing": 2.97,
+   "capture_deg": 83.32,
+   "homing_s": 0.3,
+   "tip_peak_dps": 71.4,
+   "landing_err": 0.66,
+   "landing_wheel": 1.86,
+   "landing_drift": 0.93,
+   "t_settled": 6.05,
+   "end_reason": "lower_wrong_direction",
+   "success": true,
+   "lowered": false
+  },
+  {
+   "n": 2,
+   "label": "hybrid22-2",
+   "start_volts": 22.913246154785156,
+   "trial": {
+    "label": "hybrid22-2",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.91,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025225Z_hybrid22-2",
+    "stand_up_s": 3.71,
+    "held_s": 8.1,
+    "forward_ref": [
+     3.908,
+     3.575
+    ],
+    "lowered": true,
+    "recovery": {
+     "start_tilt": 82.5,
+     "nudge_rad": 1.846,
+     "end_tilt": -3.24,
+     "flat": true
+    },
+    "end_reason": "lower_wrong_direction",
+    "end_volts": 22.91,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025225Z_hybrid22-2/run.bal",
+    "samples": 617
+   },
+   "samples": 617,
+   "t_balancing": 2.92,
+   "capture_deg": 83.48,
+   "homing_s": 0.32,
+   "tip_peak_dps": 72.8,
+   "landing_err": 0.28,
+   "landing_wheel": 1.24,
+   "landing_drift": 0.14,
+   "t_settled": 3.64,
+   "end_reason": "lower_wrong_direction",
+   "success": true,
+   "lowered": false
+  },
+  {
+   "n": 3,
+   "label": "hybrid22-3",
+   "start_volts": 22.913246154785156,
+   "trial": {
+    "label": "hybrid22-3",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.91,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025314Z_hybrid22-3",
+    "stand_up_s": 3.8,
+    "held_s": 8.1,
+    "forward_ref": [
+     3.905,
+     3.578
+    ],
+    "lowered": true,
+    "recovery": {
+     "start_tilt": 81.75,
+     "nudge_rad": 1.828,
+     "end_tilt": -3.55,
+     "flat": true
+    },
+    "end_reason": "lower_wrong_direction",
+    "end_volts": 22.88,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025314Z_hybrid22-3/run.bal",
+    "samples": 618
+   },
+   "samples": 618,
+   "t_balancing": 3.06,
+   "capture_deg": 83.65,
+   "homing_s": 0.34,
+   "tip_peak_dps": 70.6,
+   "landing_err": 0.62,
+   "landing_wheel": 2.2,
+   "landing_drift": 0.59,
+   "t_settled": 4.26,
+   "end_reason": "lower_wrong_direction",
+   "success": true,
+   "lowered": false
+  },
+  {
+   "n": 4,
+   "label": "hybrid22-4",
+   "start_volts": 22.878156661987305,
+   "trial": {
+    "label": "hybrid22-4",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.88,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025402Z_hybrid22-4",
+    "stand_up_s": 3.66,
+    "held_s": 8.2,
+    "forward_ref": [
+     3.907,
+     3.576
+    ],
+    "lowered": true,
+    "recovery": {
+     "start_tilt": 81.31,
+     "nudge_rad": 1.828,
+     "end_tilt": -3.69,
+     "flat": true
+    },
+    "end_reason": "lower_wrong_direction",
+    "end_volts": 22.88,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025402Z_hybrid22-4/run.bal",
+    "samples": 626
+   },
+   "samples": 626,
+   "t_balancing": 2.92,
+   "capture_deg": 83.1,
+   "homing_s": 0.32,
+   "tip_peak_dps": 74.6,
+   "landing_err": 0.44,
+   "landing_wheel": 1.54,
+   "landing_drift": 0.84,
+   "t_settled": 5.37,
+   "end_reason": "lower_wrong_direction",
+   "success": true,
+   "lowered": false
+  },
+  {
+   "n": 5,
+   "label": "hybrid22-5",
+   "start_volts": 22.878156661987305,
+   "trial": {
+    "label": "hybrid22-5",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.88,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025452Z_hybrid22-5",
+    "stand_up_s": 3.67,
+    "held_s": 8.2,
+    "forward_ref": [
+     3.907,
+     3.572
+    ],
+    "lowered": true,
+    "recovery": {
+     "start_tilt": 76.23,
+     "nudge_rad": 1.759,
+     "end_tilt": -3.86,
+     "flat": true
+    },
+    "end_reason": "lower_wrong_direction",
+    "end_volts": 22.88,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025452Z_hybrid22-5/run.bal",
+    "samples": 633
+   },
+   "samples": 633,
+   "t_balancing": 2.99,
+   "capture_deg": 82.97,
+   "homing_s": 0.32,
+   "tip_peak_dps": 70.3,
+   "landing_err": 0.45,
+   "landing_wheel": 1.49,
+   "landing_drift": 0.6,
+   "t_settled": 4.95,
+   "end_reason": "lower_wrong_direction",
+   "success": true,
+   "lowered": false
+  },
+  {
+   "n": 6,
+   "label": "hybrid22-6",
+   "start_volts": 22.878156661987305,
+   "trial": {
+    "label": "hybrid22-6",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.88,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025540Z_hybrid22-6",
+    "stand_up_s": 3.86,
+    "held_s": 8.3,
+    "forward_ref": [
+     3.909,
+     3.567
+    ],
+    "lowered": true,
+    "end_reason": "lower_complete",
+    "end_volts": 22.88,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T025540Z_hybrid22-6/run.bal",
+    "samples": 1144
+   },
+   "samples": 1144,
+   "t_balancing": 3.1,
+   "capture_deg": 82.56,
+   "homing_s": 0.42,
+   "tip_peak_dps": 70.8,
+   "landing_err": 0.24,
+   "landing_wheel": 1.13,
+   "landing_drift": 0.08,
+   "t_settled": 3.78,
+   "end_reason": "lower_complete",
+   "success": true,
+   "lowered": true
+  }
+ ],
+ "successes": 6,
+ "attempts": 6,
+ "mean_t_settled": 4.67
+}

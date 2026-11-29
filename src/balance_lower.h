@@ -34,9 +34,23 @@ struct LowerConfig {
     // Normal mode preserves the successful v9 supported return and landing.
     float lower_speed = .24f, retract_speed = .30f;
     // CH6 fast mode accelerates only confirmed support, then tapers near floor.
-    float fast_lower_speed = 1.80f, fast_motor_speed = 2.25f, fast_descent_rate = 50.f;
-    float fast_target_lead = .06f;
-    uint32_t fast_blend_ms = 600;
+    // v15 quick laydown (Austin, 2026-11-28: "once the arms touch the ground
+    // we lift them up pretty quickly"). CH6 HIGH yields at the first measured
+    // contact instead of waiting for a confirmed two-arm dwell (the rigid
+    // catch bounced: rebounds up to 43 deg/s), then returns the arms fast so
+    // the body rides down on them; tapers to normal between 20 and 5 deg.
+    // Offline model (329 cases): 2.5 and 1.6 rad/s let the body pass the
+    // 100/120 deg/s guards in 12 sweep variants; 1.2 rad/s adds no failures,
+    // peaks at 76 deg/s and reaches flat 1.9 s after the catch (normal ~7 s).
+    // Robot (quick22, 4/4 complete): body peaked ~100 deg/s at 1.2 rad/s and the
+    // 70 deg/s easing stalled the arms (81 -> 20 deg took 1.75 s, 34 deg/s mean).
+    float fast_lower_speed = 1.20f, fast_motor_speed = 2.25f, fast_descent_rate = 110.f;
+    float fast_target_lead = .12f;
+    uint32_t fast_blend_ms = 150;
+    float fast_abort_rate = 150.f;      // body rate limit while descending fast
+    float fast_free_fall_rate = 140.f;  // this fast for 100 ms: support lost
+    uint32_t fast_calm_ms = 250;        // quick mode settles before deploying faster
+    float fast_taper_hi = 15.f, fast_taper_lo = 4.f;   // deg: blend back to normal
     float catch_return_speed = .50f;
     float one_arm_return = .06f;
     float max_target_lead = .24f;
@@ -143,7 +157,8 @@ public:
         const bool wheel_limit = _committed && (handoff_settling
             ? wheel_peak > c.handoff_wheel_abs || _wheel_over_ms+.01f >= c.handoff_overspeed_ms
             : wheel_peak > c.abort_wheel);
-        if (in.tilt < -12 || in.tilt > 115 || std::fabs(in.rate) > c.abort_rate || wheel_limit) {
+        const float rate_limit = _fast && _phase == LowerPhase::Descending ? c.fast_abort_rate : c.abort_rate;
+        if (in.tilt < -12 || in.tilt > 115 || std::fabs(in.rate) > rate_limit || wheel_limit) {
             fail("lower_motion_limit"); return;
         }
         // Do not continue a fall with either wheel persistently moving
@@ -166,7 +181,7 @@ public:
         switch (_phase) {
         case LowerPhase::Stopping:
             _left = in.arm_left; _right = in.arm_right;
-            if (confirmed(calm, dt, c.calm_ms)) {
+            if (confirmed(calm, dt, _fast ? c.fast_calm_ms : c.calm_ms)) {
                 _prepare_tilt = in.tilt;
                 enter(LowerPhase::Reaching, now);
             }
@@ -261,6 +276,24 @@ public:
             if ((_left_touched || _right_touched) && _phase == LowerPhase::Committing
                 && in.tilt <= _launch_tilt-c.forward_drop*.5f && _peak_fall_rate < -c.forward_rate)
                 enter(LowerPhase::Catching, now); // real early contact need not reach 1.8 rad
+            // Quick laydown yields once BOTH arms bear load: one confirmed
+            // (>= 0.4 Nm) and the other at least half that, past 1.5 rad.
+            // A single loaded arm keeps the confirmed catch (and its faults).
+            const bool left_partial = in.arm_left*_sign_left < -1.5f
+                && std::fabs(in.torque_left) >= c.contact_torque*.5f;
+            const bool right_partial = in.arm_right*_sign_right < -1.5f
+                && std::fabs(in.torque_right) >= c.contact_torque*.5f;
+            const bool both_bearing = (_left_touched && (_right_touched || right_partial))
+                || (_right_touched && left_partial);
+            if (_fast && both_bearing && _peak_fall_rate < -c.forward_rate
+                && in.tilt <= _launch_tilt-c.forward_drop*.5f) {
+                // Quick laydown: yield at the first two-arm contact.
+                _supported = true;
+                _left = in.arm_left; _right = in.arm_right;
+                _progress_tilt = in.tilt; _progress_ms = now;
+                enter(LowerPhase::Descending, now);
+                break;
+            }
             if (_catch_started && !_left_touched && !_right_touched) {
                 // Park short of the v4 impact pose. Only probe farther, slowly,
                 // after the body has moved six degrees forward.
@@ -340,7 +373,7 @@ public:
             // after support, then taper to normal between 20 and 5 degrees.
             _return_blend = _fast
                 ? std::min(1.f, float(elapsed)/c.fast_blend_ms)
-                    * std::max(0.f, std::min(1.f, (in.tilt-5.f)/15.f))
+                    * std::max(0.f, std::min(1.f, (in.tilt-c.fast_taper_lo)/(c.fast_taper_hi-c.fast_taper_lo)))
                 : 0.f;
             float return_speed = c.lower_speed + _return_blend*(c.fast_lower_speed-c.lower_speed);
             const float descent_rate = c.descent_rate + _return_blend*(c.fast_descent_rate-c.descent_rate);
@@ -349,19 +382,19 @@ public:
             // return while calm; pause a fast fall without measured support.
             // Ease the fast target and bound travel pending after a pause.
             if (_fast) {
-                if (in.tilt > 15.f
-                    && (std::fabs(in.torque_left) < c.contact_torque*.5f
-                        || std::fabs(in.torque_right) < c.contact_torque*.5f))
-                    return_speed = in.rate >= -c.descent_rate ? c.lower_speed : 0.f;
+                // Yielding arms read little torque while the body follows them
+                // down; only ease off as the fall approaches the pause rate.
                 return_speed *= std::max(0.f, std::min(1.f,
                     (in.rate+descent_rate)/(descent_rate*.4f)));
             }
             const float lead = _fast ? c.fast_target_lead : c.max_target_lead;
             _wheel_command = toward(_wheel_command, 0, c.wheel_stop_accel*dt);
             if (flat) { enter(LowerPhase::GroundHold, now); break; }
-            _support_lost_ms = in.tilt > 15 && in.rate < -25
-                && (std::fabs(in.torque_left) < c.contact_torque*.5f || std::fabs(in.torque_right) < c.contact_torque*.5f)
-                ? _support_lost_ms + dt*1000 : 0;
+            _support_lost_ms = _fast
+                ? (in.tilt > 15 && in.rate < -c.fast_free_fall_rate ? _support_lost_ms + dt*1000 : 0)
+                : (in.tilt > 15 && in.rate < -25
+                   && (std::fabs(in.torque_left) < c.contact_torque*.5f || std::fabs(in.torque_right) < c.contact_torque*.5f)
+                   ? _support_lost_ms + dt*1000 : 0);
             if (_support_lost_ms >= 100) { fail("lower_support_lost"); break; }
             if (in.tilt < _progress_tilt - 2) { _progress_tilt = in.tilt; _progress_ms = now; }
             if (now - _committed_ms > c.descent_timeout_ms || now - _progress_ms > c.progress_timeout_ms) {

@@ -1,0 +1,251 @@
+{
+ "label": "fastlow22",
+ "fast": true,
+ "fast_lower": true,
+ "hold": 8.0,
+ "trials": [
+  {
+   "n": 1,
+   "label": "fastlow22-1",
+   "start_volts": 22.73780059814453,
+   "trial": {
+    "label": "fastlow22-1",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.74,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031501Z_fastlow22-1",
+    "stand_up_s": 3.56,
+    "held_s": 8.1,
+    "forward_ref": [
+     3.91,
+     3.574
+    ],
+    "lowered": true,
+    "recovery": {
+     "start_tilt": 81.36,
+     "nudge_rad": 1.852,
+     "end_tilt": -4.23,
+     "flat": true
+    },
+    "end_reason": "lower_wrong_direction",
+    "end_volts": 22.74,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031501Z_fastlow22-1/run.bal",
+    "samples": 620
+   },
+   "samples": 620,
+   "t_balancing": 2.79,
+   "capture_deg": 82.36,
+   "homing_s": 0.28,
+   "tip_peak_dps": 71.7,
+   "landing_err": 0.53,
+   "landing_wheel": 1.54,
+   "landing_drift": 1.1,
+   "t_settled": 5.89,
+   "end_reason": "lower_wrong_direction",
+   "success": true,
+   "lowered": false
+  },
+  {
+   "n": 2,
+   "label": "fastlow22-2",
+   "start_volts": 22.73780059814453,
+   "trial": {
+    "label": "fastlow22-2",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.74,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031549Z_fastlow22-2",
+    "stand_up_s": 3.59,
+    "held_s": 8.2,
+    "forward_ref": [
+     3.912,
+     3.569
+    ],
+    "lowered": true,
+    "end_reason": "lower_complete",
+    "end_volts": 22.74,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031549Z_fastlow22-2/run.bal",
+    "samples": 941
+   },
+   "samples": 941,
+   "t_balancing": 2.77,
+   "capture_deg": 81.92,
+   "homing_s": 0.3,
+   "tip_peak_dps": 72.0,
+   "landing_err": 0.58,
+   "landing_wheel": 1.36,
+   "landing_drift": 1.01,
+   "t_settled": 5.71,
+   "end_reason": "lower_complete",
+   "success": true,
+   "lowered": true
+  },
+  {
+   "n": 3,
+   "label": "fastlow22-3",
+   "start_volts": 22.73780059814453,
+   "trial": {
+    "label": "fastlow22-3",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.74,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031627Z_fastlow22-3",
+    "stand_up_s": 3.64,
+    "held_s": 8.0,
+    "forward_ref": [
+     3.91,
+     3.569
+    ],
+    "lowered": true,
+    "recovery": {
+     "start_tilt": 81.01,
+     "nudge_rad": 1.852,
+     "end_tilt": -4.58,
+     "flat": true
+    },
+    "end_reason": "lower_wrong_direction",
+    "end_volts": 22.7,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031627Z_fastlow22-3/run.bal",
+    "samples": 625
+   },
+   "samples": 625,
+   "t_balancing": 2.79,
+   "capture_deg": 82.28,
+   "homing_s": 0.3,
+   "tip_peak_dps": 71.9,
+   "landing_err": 0.65,
+   "landing_wheel": 1.49,
+   "landing_drift": 0.87,
+   "t_settled": 5.72,
+   "end_reason": "lower_wrong_direction",
+   "success": true,
+   "lowered": false
+  },
+  {
+   "n": 4,
+   "label": "fastlow22-4",
+   "start_volts": 22.70271110534668,
+   "trial": {
+    "label": "fastlow22-4",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.7,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031712Z_fastlow22-4",
+    "stand_up_s": 3.63,
+    "held_s": 8.5,
+    "forward_ref": [
+     3.913,
+     3.559
+    ],
+    "lowered": true,
+    "recovery": {
+     "start_tilt": 54.39,
+     "nudge_rad": 1.372,
+     "end_tilt": -4.48,
+     "flat": true
+    },
+    "end_reason": "lower_prepare_disturbed",
+    "end_volts": 22.7,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031712Z_fastlow22-4/run.bal",
+    "samples": 640
+   },
+   "samples": 640,
+   "t_balancing": 2.85,
+   "capture_deg": 81.64,
+   "homing_s": 0.34,
+   "tip_peak_dps": 71.1,
+   "landing_err": 1.27,
+   "landing_wheel": 2.45,
+   "landing_drift": 1.38,
+   "t_settled": 6.3,
+   "end_reason": "lower_prepare_disturbed",
+   "success": true,
+   "lowered": false
+  },
+  {
+   "n": 5,
+   "label": "fastlow22-5",
+   "start_volts": 22.70271110534668,
+   "trial": {
+    "label": "fastlow22-5",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.7,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031755Z_fastlow22-5",
+    "stand_up_s": 3.61,
+    "held_s": 8.3,
+    "forward_ref": [
+     3.908,
+     3.563
+    ],
+    "lowered": true,
+    "recovery": {
+     "start_tilt": 78.62,
+     "nudge_rad": 1.806,
+     "end_tilt": -4.28,
+     "flat": true
+    },
+    "end_reason": "lower_wrong_direction",
+    "end_volts": 22.7,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031755Z_fastlow22-5/run.bal",
+    "samples": 637
+   },
+   "samples": 637,
+   "t_balancing": 2.79,
+   "capture_deg": 81.88,
+   "homing_s": 0.3,
+   "tip_peak_dps": 71.5,
+   "landing_err": 1.28,
+   "landing_wheel": 2.79,
+   "landing_drift": 1.29,
+   "t_settled": 6.21,
+   "end_reason": "lower_wrong_direction",
+   "success": true,
+   "lowered": false
+  },
+  {
+   "n": 6,
+   "label": "fastlow22-6",
+   "start_volts": 22.70271110534668,
+   "trial": {
+    "label": "fastlow22-6",
+    "fast": true,
+    "hold_s": 8.0,
+    "start_volts": 22.7,
+    "dir": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031842Z_fastlow22-6",
+    "stand_up_s": 3.59,
+    "held_s": 8.5,
+    "forward_ref": [
+     3.911,
+     3.559
+    ],
+    "lowered": true,
+    "recovery": {
+     "start_tilt": 64.64,
+     "nudge_rad": 1.572,
+     "end_tilt": -3.88,
+     "flat": true
+    },
+    "end_reason": "lower_motion_limit",
+    "end_volts": 22.7,
+    "bal": "/Users/austinmcchord/Development/Hopscotch/output/camera/20261129T031842Z_fastlow22-6/run.bal",
+    "samples": 708
+   },
+   "samples": 708,
+   "t_balancing": 2.85,
+   "capture_deg": 81.96,
+   "homing_s": 0.36,
+   "tip_peak_dps": 71.7,
+   "landing_err": 0.85,
+   "landing_wheel": 1.92,
+   "landing_drift": 0.69,
+   "t_settled": 4.96,
+   "end_reason": "lower_motion_limit",
+   "success": true,
+   "lowered": false
+  }
+ ],
+ "successes": 6,
+ "attempts": 6,
+ "mean_t_settled": 5.8
+}
