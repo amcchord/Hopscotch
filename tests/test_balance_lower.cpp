@@ -511,6 +511,20 @@ int main() {
       for(int i=0;i<300 && r.lower.active();++i) r.tick();
       assert(r.lower.phase()==LowerPhase::Complete && r.lower.supported());
       assert(std::strcmp(r.lower.reason(),"lower_complete")==0); }
+    for(float ref:{-5.5f,0.f}) { // flat is judged against the measured flat reference
+      Rig r; r.in.flat_ref=-5.5f; r.catchFall();
+      for(int i=0;i<600 && r.lower.phase()!=LowerPhase::Retracting;++i) {
+        r.in.tilt=std::max(-5.5f,r.in.tilt-.2f); r.in.rate=r.in.tilt>-5.5f?-10:0; r.tick();
+      }
+      assert(r.lower.phase()==LowerPhase::Retracting);
+      r.in.flat_ref=ref;
+      for(int i=0;i<400 && r.lower.active();++i) r.tick();
+      if(ref<0) assert(r.lower.phase()==LowerPhase::Complete && std::strcmp(r.lower.reason(),"lower_complete")==0);
+      else assert(r.lower.phase()==LowerPhase::Fault && std::strcmp(r.lower.reason(),"lower_retract_timeout")==0);
+    }
+    { Rig r; r.in.flat_ref=40.f; r.catchFall();   // bounded: a bad reference cannot call 30 deg flat
+      for(int i=0;i<200;++i) { r.in.tilt=30; r.in.rate=0; r.tick(); }
+      assert(r.lower.phase()!=LowerPhase::Retracting && r.lower.phase()!=LowerPhase::Complete); }
     { // Command/feedback sign disagreement is tolerated briefly, then aborts.
       Rig r; r.commit(); r.in.rate=0;
       for(int i=0;i<15;++i) r.tick();

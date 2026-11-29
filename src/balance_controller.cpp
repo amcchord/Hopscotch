@@ -425,6 +425,7 @@ void BalanceController::enterTippingUp(bool fast_tip) {
     _floor_homing = true;
     _flat_tilt = _tilt_angle;           // lying flat and still (floor home precondition)
     _flat_tilt_valid = std::isfinite(_flat_tilt);
+    _lower_flat_ref = _flat_tilt_valid ? _flat_tilt : 0.0f;
     _tip_fast_requested = fast_tip;
     _fast_tip_pending = false;
     _fast_tip_run = fast_tip;   // marks the run in telemetry from its first sample
@@ -808,6 +809,7 @@ balance_math::LowerInput BalanceController::lowerInput(bool pilot_valid) const {
     in.healthy = _motors->isDriveArmed() && _motors->isArmArmed()
         && balance_math::fresh(micros(), imu_sample_us, BALANCE_IMU_STALE_US);
     in.operator_ok = pilot_valid; // debounced by BalanceLower (v14), not a hardware fault
+    in.flat_ref = _lower_flat_ref;
     for (int i = 0; i < NUM_MOTORS; ++i) {
         const auto& motor = _motors->getMotor(i);
         in.healthy = in.healthy && motor.enabled && motor.online && !motor.has_fault
@@ -2373,7 +2375,10 @@ void BalanceController::dumpLog(Print* sink) {
             out.println("# lowering_fast=ch6_high_above:0.5 low_or_center:normal latched_at_lower_CH11_accept:1 fast_lower_pilot_flag:4096 supported_only:1 blend_ms:600 normal_speed_rad_s:0.24 fast_speed_rad_s:1.80 normal_motor_rad_s:0.30 fast_motor_rad_s:2.25 normal_descent_dps:12 fast_descent_dps:50 taper_tilt_deg:20:5 rate_ease_start_fraction:0.6 fast_target_lead_rad:0.06 unloaded_pause_above_deg:15 unloaded_below_nm:0.2 catch_and_final_retraction_unchanged:1");
         else if (header.schema_version >= 10)
             out.println("# lowering_fast=ch6_high_above:0.5 low_or_center:normal latched_at_lower_CH11_accept:1 fast_lower_pilot_flag:4096 supported_only:1 blend_ms:600 normal_speed_rad_s:0.24 fast_speed_rad_s:0.60 normal_motor_rad_s:0.30 fast_motor_rad_s:0.75 normal_descent_dps:12 fast_descent_dps:20 taper_tilt_deg:35:15 catch_and_final_retraction_unchanged:1");
-        out.println("# lowering_flat=angle_deg:5 rate_dps:5 wheel_rad_s:0.65 confirm_ms:600 arms_measured_forward_rad:0.06");
+        if (header.schema_version >= 14)
+            out.println("# lowering_flat=angle_deg:5 rate_dps:5 wheel_rad_s:0.65 confirm_ms:600 arms_measured_forward_rad:0.06 relative_to:floor_home_flat_tilt bound_deg:8");
+        else
+            out.println("# lowering_flat=angle_deg:5 rate_dps:5 wheel_rad_s:0.65 confirm_ms:600 arms_measured_forward_rad:0.06");
     } else if (header.reserved & 32768) {
         out.println("# lowering=experimental_ch11_forward_catch_v4 state:4 active_pilot_flag:64 phase_shift:8 phase_mask:15");
         out.println("# lowering_phases=0:idle 1:stopping 2:preparing 3:descending 4:ground_hold 5:retracting 6:reserved 7:complete 8:fault 9:committing 10:catching");

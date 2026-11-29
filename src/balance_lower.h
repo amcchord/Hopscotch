@@ -25,6 +25,11 @@ struct LowerInput {
     float torque_left = 0, torque_right = 0;
     bool healthy = false;      // armed, fresh IMU and motor feedback, no motor fault
     bool operator_ok = true;   // fresh pilot frame with both arm switches HIGH
+    // Lying-flat tilt measured at this stand-up's floor home (floor slope,
+    // carpet). "Flat" is judged relative to it, bounded to +/-8 deg. 2026-11-28
+    // sigloss-2: lying at -5.5 deg on carpet failed the absolute 5 deg check
+    // and ended a good laydown in lower_retract_timeout.
+    float flat_ref = 0;
 };
 
 struct LowerConfig {
@@ -173,7 +178,8 @@ public:
             && std::fabs(in.error) <= c.calm_error
             && std::fabs(in.wheel_left) <= c.calm_wheel
             && std::fabs(in.wheel_right) <= c.calm_wheel;
-        const bool flat = std::fabs(in.tilt) <= c.flat_angle
+        const float flat_ref = std::isfinite(in.flat_ref) ? std::max(-8.f, std::min(8.f, in.flat_ref)) : 0.f;
+        const bool flat = std::fabs(in.tilt - flat_ref) <= c.flat_angle
             && std::fabs(in.rate) <= c.flat_rate
             && std::fabs(in.wheel_left) <= c.calm_wheel
             && std::fabs(in.wheel_right) <= c.calm_wheel;
@@ -414,7 +420,7 @@ public:
             break;
         case LowerPhase::Retracting:
             _wheel_command = 0;
-            if (std::fabs(in.tilt) > c.flat_angle + 4 || std::fabs(in.rate) > 20) {
+            if (std::fabs(in.tilt - flat_ref) > c.flat_angle + 4 || std::fabs(in.rate) > 20) {
                 fail("lower_ground_unstable"); break;
             }
             _left = approach(_left, 0, in.arm_left, c.retract_speed*dt, c.max_target_lead);
