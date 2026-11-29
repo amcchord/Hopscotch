@@ -88,6 +88,7 @@ def main() -> int:
     ap.add_argument("--trials", type=int, default=5)
     ap.add_argument("--hold", type=float, default=8.0)
     ap.add_argument("--normal", action="store_true", help="normal-speed stand-up instead of CH6 fast")
+    ap.add_argument("--fast-lower", action="store_true", help="CH6 HIGH at the lowering request (torque-gated fast laydown)")
     ap.add_argument("--max-fail", type=int, default=2)
     ap.add_argument("--min-volts", type=float, default=22.0)
     ap.add_argument("--port", default=None)
@@ -102,7 +103,7 @@ def main() -> int:
 
     def save() -> None:
         ok = [t for t in trials if t.get("success")]
-        summary = dict(label=args.label, fast=not args.normal, hold=args.hold, trials=trials,
+        summary = dict(label=args.label, fast=not args.normal, fast_lower=args.fast_lower, hold=args.hold, trials=trials,
                        successes=len(ok), attempts=len(trials),
                        mean_t_settled=round(sum(t["t_settled"] for t in ok) / len(ok), 2) if ok else None)
         (out_dir / "summary.json").write_text(json.dumps(summary, indent=1))
@@ -127,6 +128,8 @@ def main() -> int:
         cmd = [PY, str(ROOT / "scripts/link_standup_trial.py"), label, "--hold", str(args.hold), *port]
         if not args.normal:
             cmd.append("--fast")
+        if args.fast_lower:
+            cmd.append("--fast-lower")
         print(f"=== trial {n}: {' '.join(cmd[2:])}", flush=True)
         proc = subprocess.run(cmd, capture_output=True, text=True)
         last = [l for l in proc.stdout.splitlines() if l.startswith("{")]

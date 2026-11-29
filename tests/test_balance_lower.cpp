@@ -292,7 +292,8 @@ int main() {
         if(fault==1) r.now+=301;
         if(fault==2) r.in.tilt=91;
         if(fault==3) r.in.rate=66;
-        for(int i=0;i<4 && r.lower.active();++i) r.tick(false);
+        // v14: an unsupported rebound must last 40 ms, one tick more than before.
+        for(int i=0;i<5 && r.lower.active();++i) r.tick(false);
         assert(r.lower.phase()==LowerPhase::Fault);
       } }
     { // Recorded v6 contact: both arms loaded at 30.030 s, then alternately

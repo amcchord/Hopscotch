@@ -2312,7 +2312,7 @@ void BalanceController::dumpLog(Print* sink) {
         if (header.schema_version >= 8)
             out.println("# lowering_limits=target_lead_rad:0.24 lower_rad_s:0.24 retract_rad_s:0.30 wheel_stop_accel_rad_s2:3 wheel_command_abs_rad_s:6 body_abs_rate_dps:65 owner_timeout_ms:100 motor_feedback_ms:100 wheel_wrong_sign_ms:100 wheel_sign_start_ms:150");
         if (header.schema_version >= 14)
-            out.println("# lowering_wheel_stop=after_both_contacts_rad_s2:8 was:3 first_load_delay_ms:40 was:100");
+            out.println("# lowering_wheel_stop=after_both_contacts_rad_s2:8 was:3 first_load_delay_ms:40 was:100 rebound_confirm_ms:40");
         if (header.schema_version >= 14)
             out.println("# lowering_handoff=committed_wheel_abs_rad_s:6 settle_ms:200 settle_wheel_ceiling_rad_s:7.5 settle_overspeed_ms:60 speed_setup:current_limit_then_acc_rad acc_rad_reassert_after_both_rear:1 operator_stale_ms:200 operator_fault:lower_operator_stale prepare_rate_confirm_ms:40");
         if (header.schema_version >= 14)
