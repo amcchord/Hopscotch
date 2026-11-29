@@ -442,6 +442,16 @@ int main() {
       Rig r; r.commit(); r.in.healthy=false; r.tick(false);
       assert(r.lower.phase()==LowerPhase::Fault);
       assert(std::strcmp(r.lower.reason(),"lower_invalid_feedback")==0); }
+    { // v14: one vibration spike in preparation (trial 5: +15.1 deg/s) is
+      // not a disturbance; two consecutive ticks are; tilt stays immediate.
+      Rig r; r.prepare();
+      r.in.rate=15.1f; r.tick(); assert(r.lower.phase()==LowerPhase::Reaching);
+      r.in.rate=-5.8f; r.tick(); assert(r.lower.phase()==LowerPhase::Reaching);
+      r.in.rate=-36; r.tick(); assert(r.lower.phase()==LowerPhase::Reaching);
+      r.in.rate=-36; r.tick(); assert(r.lower.phase()==LowerPhase::Fault);
+      assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0);
+      Rig b; b.prepare(); b.in.rate=0; b.in.tilt+=1.6f; b.tick();
+      assert(b.lower.phase()==LowerPhase::Fault); }
     { Rig r; r.prepare(); r.in.wheel_left=-6.2f; r.tick();
       assert(r.lower.phase()==LowerPhase::Fault && !r.lower.committed());
       assert(std::strcmp(r.lower.reason(),"lower_prepare_disturbed")==0); }

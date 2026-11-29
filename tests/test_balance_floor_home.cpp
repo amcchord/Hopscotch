@@ -46,20 +46,18 @@ int main() {
     { // The 2026-11-28 case: both arms 0.2 rad above the floor after a fall.
       Rig r(4.139f, 3.340f); assert(r.start() && r.home.active());
       const int ticks = r.run();
-      assert(r.home.done() && !r.home.failed() && ticks < 40);
-      for (int i = 0; i < 2; ++i) {
-          const float fwd = i ? r.home.forwardRight() : r.home.forwardLeft();
-          const float above = (fwd - r.floor[i])*-r.down[i];       // >0: on the "up" side
-          assert(above > 0 && above < .06f);
-      }
+      assert(r.home.done() && !r.home.failed() && ticks < 60);
+      // Forward = resting on the floor (the unpowered rest the tip deltas
+      // were tuned from), not a fixed offset above the detected push.
+      assert(std::fabs(r.home.forwardLeft() - r.floor[0]) < .02f);
+      assert(std::fabs(r.home.forwardRight() - r.floor[1]) < .02f);
       assert(r.home.left() == r.home.forwardLeft() && r.home.right() == r.home.forwardRight());
     }
     { // Independent arms: one already on the floor, the other far up.
       Rig r(3.94f, 3.55f - 1.6f); assert(r.start());
       r.run(); assert(r.home.done());
-      // Forward = contact (slightly compressed) moved 0.05 rad back up.
-      assert(r.home.forwardLeft() > 3.94f && r.home.forwardLeft() < 3.94f + .06f);
-      assert(r.home.forwardRight() < 3.55f && r.home.forwardRight() > 3.55f - .06f);
+      assert(std::fabs(r.home.forwardLeft() - 3.94f) < .02f);
+      assert(std::fabs(r.home.forwardRight() - 3.55f) < .02f);
     }
     { // Target lead is bounded: an arm that cannot move is not wound up.
       Rig r(4.14f, 3.34f); r.stuck[0] = true; assert(r.start());
@@ -109,7 +107,18 @@ int main() {
       r.in.torque_left = .1f; r.in.torque_right = -.1f;
       assert(r.home.start(r.now, r.in, -1.77f, 1.77f));
       r.run(); assert(r.home.done());
-      assert(r.home.forwardLeft() < 3.55f && r.home.forwardLeft() > 3.49f);
+      assert(std::fabs(r.home.forwardLeft() - 3.55f) < .02f);
+    }
+    { // A floor that never unloads (stuck paddle): release stops 0.15 rad up.
+      Rig r(4.14f, 3.34f); assert(r.start());
+      int n = 0;
+      while (r.home.active() && n++ < 400) {
+          r.tick();
+          r.in.torque_left = -.8f;   // left always reads as pushing once it has touched
+      }
+      assert(r.home.done());
+      // Contact registers at the start (4.14); release is capped 0.15 above it.
+      assert(r.home.forwardLeft() > 4.14f + .12f && r.home.forwardLeft() < 4.14f + .18f);
     }
     std::cout << "Floor home checks passed: post-fall offset, independent arms, bounded lead, no floor, noise, still-body guards, mirrored sign\n";
 }

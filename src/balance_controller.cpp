@@ -2269,9 +2269,9 @@ void BalanceController::dumpLog(Print* sink) {
         if (header.schema_version >= 8)
             out.println("# lowering_limits=target_lead_rad:0.24 lower_rad_s:0.24 retract_rad_s:0.30 wheel_stop_accel_rad_s2:3 wheel_command_abs_rad_s:6 body_abs_rate_dps:65 owner_timeout_ms:100 motor_feedback_ms:100 wheel_wrong_sign_ms:100 wheel_sign_start_ms:150");
         if (header.schema_version >= 14)
-            out.println("# lowering_handoff=committed_wheel_abs_rad_s:6 settle_ms:200 settle_wheel_ceiling_rad_s:7.5 settle_overspeed_ms:60 speed_setup:current_limit_then_acc_rad acc_rad_reassert_after_both_rear:1 operator_stale_ms:200 operator_fault:lower_operator_stale");
+            out.println("# lowering_handoff=committed_wheel_abs_rad_s:6 settle_ms:200 settle_wheel_ceiling_rad_s:7.5 settle_overspeed_ms:60 speed_setup:current_limit_then_acc_rad acc_rad_reassert_after_both_rear:1 operator_stale_ms:200 operator_fault:lower_operator_stale prepare_rate_confirm_ms:40");
         if (header.schema_version >= 14)
-            out.println("# arm_floor_home=before_every_tip_up:1 pilot_flag:8192 speed_rad_s:0.5 max_lead_rad:0.12 max_travel_rad:2.2 contact_nm:0.45 contact_ms:40 backoff_rad:0.05 max_abs_tilt_deg:15 max_abs_rate_dps:20 max_nose_rise_deg:2 timeout_ms:6000 health:armed_imu_arm_feedback_100ms tip_timeout_from:trajectory_start forward_reference:floor_contact");
+            out.println("# arm_floor_home=before_every_tip_up:1 pilot_flag:8192 speed_rad_s:0.5 max_lead_rad:0.12 max_travel_rad:2.2 contact_nm:0.45 contact_ms:40 release_rad_s:0.1 release_nm:0.12 release_ms:60 max_release_rad:0.15 max_abs_tilt_deg:15 max_abs_rate_dps:20 max_nose_rise_deg:2 timeout_ms:6000 health:armed_imu_arm_feedback_100ms tip_timeout_from:trajectory_start forward_reference:resting_on_floor");
         else
             out.println("# lowering_limits=target_lead_rad:0.24 lower_rad_s:0.16 retract_rad_s:0.30 wheel_stop_accel_rad_s2:3 wheel_command_abs_rad_s:6 body_abs_rate_dps:65 owner_timeout_ms:100 motor_feedback_ms:100 wheel_wrong_sign_ms:100 wheel_sign_start_ms:150");
         if (header.schema_version >= 13)
