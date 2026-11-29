@@ -2461,6 +2461,10 @@ void BalanceController::dumpLog(Print* sink) {
                            static_cast<unsigned>(balance_math::LowerConfig{}.cancel_timeout_ms),
                            static_cast<unsigned>(BALANCE_LOWER_CANCEL_COOLDOWN_MS));
 #endif
+#if BALANCE_LOWER_REBOUND_HOLD_V17
+                out.printf("# lowering_rebound_hold=v17 hold_arms_above_min_supported_tilt_deg:%g above_tilt_deg:%g applies:descending\n",
+                           balance_math::LowerConfig{}.rebound_hold_deg, balance_math::LowerConfig{}.rebound_hold_min_tilt);
+#endif
             }
             else
                 out.println("# standing_drive_acceleration=angle_k:8.8 rate_k:1.5 speed_k:3 speed_error_limit:8 accel_limit:100 handoff_rate:30");

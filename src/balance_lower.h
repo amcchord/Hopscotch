@@ -3,6 +3,7 @@
 #define BALANCE_LOWER_FAST_RETURN_V10 1
 #define BALANCE_LOWER_HANDOFF_SETTLE_V14 1
 #define BALANCE_LOWER_PRECOMMIT_CANCEL_V16 1
+#define BALANCE_LOWER_REBOUND_HOLD_V17 1
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -108,6 +109,16 @@ struct LowerConfig {
     // ends Complete + canceled(); the controller keeps balancing.
     float cancel_speed = 1.0f;          // rad/s: target ramp and motor limit
     uint32_t cancel_timeout_ms = 4000;  // arms not back by then: fault
+    // v17: once supported, the arms return only while the body is within this
+    // much of the lowest tilt it has reached on them. 2026-11-29 sigloss-5
+    // (quick): first contact at 80.3 deg, the body bounced off the arms back
+    // to 86.4 deg (+49 deg/s), and the arms resumed returning as soon as it
+    // fell again (rate <= 4 deg/s), 0.33 rad farther away, so it fell
+    // unsupported to -151 deg/s (lower_motion_limit at 65.7 deg). Every quick
+    // laydown that night rebounded 16-49 deg/s and then fell at -101..-151.
+    // Only well above the floor: near flat the arm geometry itself raises the
+    // body a few degrees (offline model: 30 of 329 cases stalled at ~9 deg).
+    float rebound_hold_deg = 1.5f, rebound_hold_min_tilt = 45.f;
 };
 
 struct LowerWheelOutput { float value; bool fault; };
@@ -325,6 +336,7 @@ public:
                 _supported = true;
                 _left = in.arm_left; _right = in.arm_right;
                 _progress_tilt = in.tilt; _progress_ms = now;
+                _ride_min_tilt = in.tilt;
                 enter(LowerPhase::Descending, now);
                 break;
             }
@@ -396,6 +408,7 @@ public:
                 _supported = true;
                 _left = in.arm_left; _right = in.arm_right;
                 _progress_tilt = in.tilt; _progress_ms = now;
+                _ride_min_tilt = in.tilt;
                 enter(LowerPhase::Descending, now);
             } else if (now - _committed_ms > c.catch_timeout_ms || in.tilt < 40) {
                 fail("lower_missed_catch");
@@ -434,7 +447,11 @@ public:
             if (now - _committed_ms > c.descent_timeout_ms || now - _progress_ms > c.progress_timeout_ms) {
                 fail("lower_descent_timeout"); break;
             }
-            if (in.rate >= -descent_rate && in.rate <= c.calm_rate) {
+            // v17: lifted off the arms (rebound): hold them where they caught
+            // the body until it comes back down onto them.
+            _ride_min_tilt = std::min(_ride_min_tilt, in.tilt);
+            const bool lifted = in.tilt > c.rebound_hold_min_tilt && in.tilt > _ride_min_tilt + c.rebound_hold_deg;
+            if (in.rate >= -descent_rate && in.rate <= c.calm_rate && !lifted) {
                 _left = approach(_left, 0, in.arm_left, return_speed*dt, lead);
                 _right = approach(_right, 0, in.arm_right, return_speed*dt, lead);
             }
@@ -443,7 +460,7 @@ public:
         case LowerPhase::GroundHold:
             _wheel_command = toward(_wheel_command, 0, c.wheel_stop_accel*dt);
             if (now - _committed_ms > c.descent_timeout_ms) { fail("lower_descent_timeout"); break; }
-            if (!flat) { enter(LowerPhase::Descending, now); _progress_ms = now; _progress_tilt = in.tilt; break; }
+            if (!flat) { enter(LowerPhase::Descending, now); _progress_ms = now; _progress_tilt = in.tilt; _ride_min_tilt = in.tilt; break; }
             if (confirmed(flat, dt, c.flat_ms)) enter(LowerPhase::Retracting, now);
             break;
         case LowerPhase::Retracting:
@@ -471,7 +488,7 @@ private:
     float _rest_left = 0, _rest_right = 0;
     float _wheel_opposite_ms = 0, _wheel_over_ms = 0, _operator_stale_ms = 0, _prepare_rate_ms = 0, _rebound_ms = 0;
     float _confirm_ms = 0, _progress_tilt = 0, _support_lost_ms = 0;
-    float _prepare_tilt = 0, _launch_tilt = 0, _peak_fall_rate = 0;
+    float _prepare_tilt = 0, _launch_tilt = 0, _peak_fall_rate = 0, _ride_min_tilt = 0;
     float _touch_left = 0, _touch_right = 0, _impact_min_tilt = 0;
     uint32_t _phase_ms = 0, _progress_ms = 0, _committed_ms = 0, _catch_start_ms = 0, _impact_ms = 0;
     uint32_t _left_support_ms = 0, _right_support_ms = 0, _both_contact_ms = 0;

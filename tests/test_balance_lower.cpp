@@ -95,6 +95,28 @@ int main() {
       fast.in.tilt=0;fast.in.rate=0;fast.in.wheel_left=fast.in.wheel_right=0;
       fast.tick(); assert(fast.lower.phase()==LowerPhase::GroundHold);
     }
+    { // v17 (2026-11-29 sigloss-5): the body bounced off the arms from the
+      // first contact back toward upright. Hold the arms until it is back down
+      // within 1.5 deg of the lowest supported tilt, then resume the return.
+      Rig r; r.fast_selected=true; r.fall();
+      r.in.torque_left=.6f; r.in.torque_right=-.25f; r.in.rate=-6; r.tick();
+      assert(r.lower.phase()==LowerPhase::Descending);
+      const float contact=r.in.tilt;
+      r.in.torque_left=r.in.torque_right=0;
+      const float rebound[]={13,21.8f,37.8f,48.6f,46.3f,40.1f,32.3f,25.4f,21.5f,18.7f,14.8f,9.8f,5.6f};
+      for(float rate:rebound) { r.in.rate=rate; r.in.tilt+=rate*.02f; r.tick(); }
+      const float held=r.lower.left(); assert(r.in.tilt>contact+5);
+      int ticks=0;
+      for(float rate=0; r.in.tilt>contact+1.5f+.01f; rate-=3.f) {   // falls back, rate <= 4: still lifted
+        r.in.rate=rate; r.in.tilt+=rate*.02f; r.tick(); ++ticks;
+        if(r.in.tilt>contact+1.5f+.01f) assert(r.lower.left()==held && r.lower.phase()==LowerPhase::Descending);
+      }
+      assert(ticks>5);
+      r.in.rate=-40; r.in.tilt=contact+1.0f; r.tick();
+      assert(r.lower.left()>held);                                   // back on the arms: return resumes
+      // Small ride-down wobble below the hold margin never pauses the return.
+      float b=r.lower.left(); r.in.rate=2; r.in.tilt=contact+1.2f; r.tick(); assert(r.lower.left()>b);
+    }
     { // Low holding torque no longer parks a quick descent (v12 regression
       // was a 0.24 rad/s crawl); the arms keep returning.
       Rig r;r.fast_selected=true;r.fall();
