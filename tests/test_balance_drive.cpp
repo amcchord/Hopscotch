@@ -6,27 +6,32 @@
 
 static const balance_math::DriveConfig c = {
     BALANCE_DRIVE_ANGLE_K, BALANCE_DRIVE_RATE_K, BALANCE_DRIVE_SPEED_K,
-    BALANCE_DRIVE_ERROR_LIMIT, BALANCE_DRIVE_ACCEL_LIMIT, BALANCE_DRIVE_HANDOFF_RATE, 0, 0
+    BALANCE_DRIVE_ERROR_LIMIT, BALANCE_DRIVE_ACCEL_LIMIT, BALANCE_DRIVE_HANDOFF_RATE, 0, 0, 0
 };
 int main() {
     {   // v2 speed integral: a persistent deficit builds lean demand, bounded,
         // and resets when driving stops (it never feeds the equilibrium estimate).
         balance_math::DriveConfig ci = c;
         ci.speed_integral_gain = BALANCE_DRIVE_SPEED_KI; ci.speed_integral_limit = BALANCE_DRIVE_SPEED_I_LIMIT;
+        ci.speed_integral_band = BALANCE_DRIVE_SPEED_I_BAND;
+        {   // outside the band (lean-up lag) the integral does not accumulate
+            balance_math::BalanceDrive w; w.step(true,0,0,0,5,0,0,.005f,30,ci);
+            assert(w.speedIntegral()==0);
+        }
         balance_math::BalanceDrive d;
-        auto first=d.step(true,0,0,1,3,0,0,.005f,30,ci);   // 2 rad/s too slow
+        auto first=d.step(true,0,0,1.5f,3,0,0,.005f,30,ci);   // 1.5 rad/s too slow (inside the band)
         balance_math::DriveResult r=first;
-        for(int i=0;i<200;++i) r=d.step(true,0,0,1,3,0,r.speed,.005f,30,ci);   // 1 s
-        assert(r.acceleration < first.acceleration - 3.9f);                     // ~2 rad more integral x 2
-        for(int i=0;i<2000;++i) r=d.step(true,0,0,1,3,0,0,.005f,30,ci);
-        assert(std::fabs(d.speedIntegral()+BALANCE_DRIVE_SPEED_I_LIMIT)<1e-4f); // bounded
-        assert(std::fabs(r.acceleration-(c.speed_gain*-2-BALANCE_DRIVE_SPEED_KI*BALANCE_DRIVE_SPEED_I_LIMIT))<1e-3f);
+        for(int i=0;i<200;++i) r=d.step(true,0,0,1.5f,3,0,r.speed,.005f,30,ci);   // 1 s
+        assert(r.acceleration < first.acceleration - 2.9f);                        // ~1.5 rad more integral x 2
+        for(int i=0;i<2000;++i) r=d.step(true,0,0,1.5f,3,0,0,.005f,30,ci);
+        assert(std::fabs(d.speedIntegral()+BALANCE_DRIVE_SPEED_I_LIMIT)<1e-4f);    // bounded
+        assert(std::fabs(r.acceleration-(c.speed_gain*-1.5f-BALANCE_DRIVE_SPEED_KI*BALANCE_DRIVE_SPEED_I_LIMIT))<1e-3f);
         d.step(false,0,0,0,0,0,0,.005f,30,ci);
-        assert(d.speedIntegral()==0);                                           // reset on stop
-        r=d.step(true,0,0,1,3,0,0,.005f,30,ci);
-        assert(std::fabs(d.speedIntegral()+.01f)<1e-5f);                        // fresh start
-        balance_math::BalanceDrive p; auto pr=p.step(true,0,0,1,3,0,0,.005f,30,c);
-        assert(p.speedIntegral()==0 && pr.acceleration==c.speed_gain*-2);      // default: P only
+        assert(d.speedIntegral()==0);                                              // reset on stop
+        r=d.step(true,0,0,1.5f,3,0,0,.005f,30,ci);
+        assert(std::fabs(d.speedIntegral()+.0075f)<1e-5f);                         // fresh start
+        balance_math::BalanceDrive p; auto pr=p.step(true,0,0,1.5f,3,0,0,.005f,30,c);
+        assert(p.speedIntegral()==0 && pr.acceleration==c.speed_gain*-1.5f);      // default: P only
     }
     balance_math::BalanceDrive drive;
     auto tick=[&](bool enabled,float err,float rate,float speed,float target,

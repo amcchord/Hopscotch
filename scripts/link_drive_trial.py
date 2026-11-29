@@ -44,9 +44,9 @@ def pattern(kinds: list[str], stick: float, seg: float) -> list[tuple[str, float
     out = [("neutral", 0.0, 0.0, 1.0)]
     for kind in kinds:
         if kind == "fwd":
-            out += [("forward", stick, 0.0, seg), ("neutral", 0.0, 0.0, seg)]
+            out += [("forward", stick, 0.0, seg), ("neutral", 0.0, 0.0, max(2.5, seg))]
         elif kind == "back":
-            out += [("back", -stick, 0.0, seg), ("neutral", 0.0, 0.0, seg)]
+            out += [("back", -stick, 0.0, seg), ("neutral", 0.0, 0.0, max(2.5, seg))]
         elif kind == "turn":
             out += [("turn_right", 0.0, stick, seg * 0.7), ("neutral", 0.0, 0.0, seg * 0.7),
                     ("turn_left", 0.0, -stick, seg * 0.7), ("neutral", 0.0, 0.0, seg)]
@@ -70,8 +70,18 @@ def score(bal: Path, marks: list[dict]) -> dict:
         if not rows:
             out["segments"].append(dict(name=m["name"], samples=0))
             continue
+        tv = [d["target_vel"] for d in rows]
+        peak_t = max(tv, key=abs) if tv else 0.0
+        reach = next((d["t_ms"] for d in rows if abs(peak_t) > .5 and d["meas_vel"] * peak_t > 0
+                      and abs(d["meas_vel"]) >= .9 * abs(peak_t)), None)
+        tail = [d for d in rows if d["t_ms"] >= hi - 500]
+        extra = dict(
+            t90_s=round((reach - lo) / 1000, 2) if reach else None,
+            overshoot_pct=round((max(abs(d["meas_vel"]) for d in rows) / abs(peak_t) - 1) * 100) if abs(peak_t) > .5 else None,
+            tail_meas=round(sum(d["meas_vel"] for d in tail) / len(tail), 2) if tail else None,
+            tail_target=round(sum(d["target_vel"] for d in tail) / len(tail), 2) if tail else None)
         out["segments"].append(dict(
-            name=m["name"], samples=len(rows),
+            name=m["name"], samples=len(rows), **extra,
             max_target_vel=round(max(abs(d["target_vel"]) for d in rows), 2),
             max_meas_vel=round(max(abs(d["meas_vel"]) for d in rows), 2),
             max_err=round(max(abs(d["angle_err"]) for d in rows), 2),

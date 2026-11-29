@@ -32,7 +32,7 @@ int main() {
         balance_math::BalanceDrive drive;
         const balance_math::DriveConfig dc={BALANCE_DRIVE_ANGLE_K,BALANCE_DRIVE_RATE_K,
             BALANCE_DRIVE_SPEED_K,BALANCE_DRIVE_ERROR_LIMIT,BALANCE_DRIVE_ACCEL_LIMIT,
-            BALANCE_DRIVE_HANDOFF_RATE,0,0};
+            BALANCE_DRIVE_HANDOFF_RATE,0,0,0};
         float command=sign*2.f;
         bool handed_off=false;
         for(int i=0;i<200;++i) {

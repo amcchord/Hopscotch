@@ -446,6 +446,7 @@ static constexpr float BALANCE_DRIVE_RATE_K = 1.5f;
 static constexpr float BALANCE_DRIVE_SPEED_K = 4.5f;   // was 3.0 (2026-11-28 tracking)
 static constexpr float BALANCE_DRIVE_SPEED_KI = 2.0f;  // wheel rad/s^2 per rad of speed-error integral
 static constexpr float BALANCE_DRIVE_SPEED_I_LIMIT = 3.0f; // rad: at most 6 rad/s^2 (~0.7 deg of lean)
+static constexpr float BALANCE_DRIVE_SPEED_I_BAND = 2.0f;  // rad/s: integrate only near the requested speed
 // Driving needs less phase lag than the original stationary rate filter.
 // Actual fresh-sample dt is used; startup/stationary filtering stays unchanged.
 static constexpr float BALANCE_DRIVE_RATE_TAU = 0.006f;

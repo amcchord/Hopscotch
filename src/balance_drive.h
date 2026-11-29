@@ -68,6 +68,9 @@ struct DriveConfig {
     // No default member initializers: the ESP32 toolchain is C++11, where
     // they make this a non-aggregate. Pass 0, 0 to disable.
     float speed_integral_gain, speed_integral_limit;
+    // Integrate only within this speed error (rad/s): the non-minimum-phase
+    // lean-up lag (~1 s) otherwise winds it up (+30 % overshoot at stick 0.3).
+    float speed_integral_band;
 };
 struct DriveResult { float raw, speed, acceleration; bool active; };
 
@@ -91,7 +94,7 @@ public:
         if (enabled) {
             if (!_active) { _speed=clamp(previous_command,-max_speed,max_speed); _speed_integral=0; }
             _active=true; _handoff=false;
-            if (c.speed_integral_gain > 0)
+            if (c.speed_integral_gain > 0 && std::fabs(measured_speed-target_speed) < c.speed_integral_band)
                 _speed_integral=clamp(_speed_integral+(measured_speed-target_speed)*dt,
                                       -c.speed_integral_limit,c.speed_integral_limit);
             // Bound the travel demand separately; balance still has the full
